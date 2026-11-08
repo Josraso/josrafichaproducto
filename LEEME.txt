@@ -1,0 +1,12 @@
+Josra Ficha de producto - cambios
+
+1.3.0
+- «Ocultar CaixaBank cuando no esté operativo» (Financiación, activada por defecto). CaixaBank no tiene horario fijo
+  y a ratos su servicio no responde. Al pedir tarifas, si el módulo de CaixaBank dice que no está disponible o la
+  consulta falla con un importe financiable, se marca como no operativo: se ocultan la pestaña CaixaBank, el
+  «desde X €/mes» y el simulador del propio módulo de CaixaBank, y no se le pregunta nada más (no se llena el
+  registro). Cada 15 minutos, como mucho, se vuelve a probar; en cuanto responde vuelve a salir todo.
+  La marca la comparte Josra Checkout (1.3.0) para ocultar la forma de pago CaixaBank.
+- El importe mínimo financiable se aprende solo (el más bajo con tarifas): un fallo por debajo no cuenta como caída.
+- Con la opción desactivada todo sigue como antes (últimas tarifas guardadas, hasta 7 días, si no responde).
+- Sin el módulo caixabankconsumerfinance la opción no hace nada.

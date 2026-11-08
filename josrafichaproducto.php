@@ -1,0 +1,646 @@
+<?php
+/**
+ * Josra Ficha de producto
+ * Variantes en tarjetas con diferencia de precio y stock, características destacadas, medidas,
+ * simulador de financiación (CaixaBank / Aplazame), menú de secciones y barra fija de compra.
+ * Pensado para el tema hijo warehousechild, pero sus bloques funcionan en cualquier tema que llame a sus hooks.
+ *
+ * @author    Josra
+ * @copyright Josra
+ * @license   Uso privado
+ */
+if (!defined('_PS_VERSION_')) {
+    exit;
+}
+
+require_once dirname(__FILE__) . '/classes/JfVariants.php';
+require_once dirname(__FILE__) . '/classes/JfThemeSwitch.php';
+
+require_once __DIR__ . '/classes/JosraCcfStatus.php';
+
+class Josrafichaproducto extends Module
+{
+    /** Hooks propios que llama el tema hijo */
+    const THEME_HOOKS = [
+        'displayJosraFichaVariants' => 'Ficha: variantes en tarjetas',
+        'displayJosraFichaChips' => 'Ficha: etiquetas destacadas bajo el resumen',
+        'displayJosraFichaFinance' => 'Ficha: simulador de financiación',
+        'displayJosraFichaHighlights' => 'Ficha: sección Lo más destacado',
+        'displayJosraFichaDims' => 'Ficha: medidas en grande',
+        'displayJosraFichaNav' => 'Ficha: menú de secciones',
+        'displayJosraFichaSticky' => 'Ficha: barra fija de compra (móvil)',
+    ];
+
+    public function __construct()
+    {
+        $this->name = 'josrafichaproducto';
+        $this->tab = 'front_office_features';
+        $this->version = '1.3.0';
+        $this->author = 'Josra';
+        $this->need_instance = 0;
+        $this->ps_versions_compliancy = ['min' => '1.7.1.0', 'max' => _PS_VERSION_];
+        $this->bootstrap = true;
+
+        parent::__construct();
+
+        $this->displayName = $this->l('Josra Ficha de producto');
+        $this->description = $this->l('Variantes en tarjetas con precio y stock, destacados, medidas, simulador de financiación, menú de secciones y barra fija de compra.');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Instalación                                                        */
+    /* ------------------------------------------------------------------ */
+
+    public static function defaults()
+    {
+        return [
+            'JF_VARIANTS' => 1,
+            'JF_VARIANTS_PRICE' => 1,
+            'JF_VARIANTS_STOCK' => 1,
+            'JF_HL_FEATURES' => '',
+            'JF_HL_AUTO' => 1,
+            'JF_HL_CHIPS' => 4,
+            'JF_HL_MAX' => 6,
+            'JF_DIM_FEATURES' => '',
+            'JF_FIN' => 1,
+            'JF_FIN_CCF' => 1,
+            'JF_FIN_CCF_AUTOHIDE' => 1,
+            'JF_FIN_APLAZAME' => 1,
+            'JF_FIN_MONTHS' => 12,
+            'JF_FIN_FROM' => 1,
+            'JF_FIN_PAYPAL' => 1,
+            'JF_VARIANTS_FINAL' => 1,
+            'JF_BELOW' => 'tabs',
+            'JF_PALETTE' => 'ambar',
+            'JF_NAV' => 1,
+            'JF_STICKY' => 1,
+            'JF_DESC_COLLAPSE' => 1,
+            'JF_DESC_HEIGHT' => 260,
+        ];
+    }
+
+    public function install()
+    {
+        if (!parent::install() || !$this->registerHook('actionFrontControllerSetMedia') || !$this->registerHook('displayHeader')) {
+            return false;
+        }
+        foreach (array_keys(self::THEME_HOOKS) as $hook) {
+            $this->createHook($hook);
+            if (!$this->registerHook($hook)) {
+                return false;
+            }
+        }
+        foreach (self::defaults() as $k => $v) {
+            if (Configuration::get($k) === false) {
+                Configuration::updateValue($k, $v);
+            }
+        }
+
+        return true;
+    }
+
+    public function uninstall()
+    {
+        foreach (array_keys(self::defaults()) as $k) {
+            Configuration::deleteByName($k);
+        }
+
+        return parent::uninstall();
+    }
+
+    /** Crea el hook con título legible (en Diseño > Posiciones se ve bien) */
+    protected function createHook($name)
+    {
+        if (Hook::getIdByName($name)) {
+            return;
+        }
+        $hook = new Hook();
+        $hook->name = $name;
+        $hook->title = self::THEME_HOOKS[$name];
+        $hook->description = 'Josra Ficha de producto';
+        $hook->position = 1;
+        $hook->add();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Utilidades                                                         */
+    /* ------------------------------------------------------------------ */
+
+    public static function ids($csv)
+    {
+        return array_values(array_filter(array_map('intval', explode(',', (string) $csv))));
+    }
+
+    public function formatPrice($amount)
+    {
+        $currency = $this->context->currency;
+        if (method_exists($this->context, 'getCurrentLocale') && $this->context->getCurrentLocale()) {
+            return $this->context->getCurrentLocale()->formatPrice((float) $amount, $currency->iso_code);
+        }
+
+        return Tools::displayPrice((float) $amount, $currency);
+    }
+
+    protected function productIdFrom($params)
+    {
+        if (empty($params['product'])) {
+            return (int) Tools::getValue('id_product');
+        }
+        $p = $params['product'];
+        if (is_object($p) && !($p instanceof ArrayAccess)) {
+            return (int) $p->id;
+        }
+
+        return isset($p['id_product']) ? (int) $p['id_product'] : (isset($p['id']) ? (int) $p['id'] : 0);
+    }
+
+    protected function attributeIdFrom($params)
+    {
+        if (!empty($params['product']) && (is_array($params['product']) || $params['product'] instanceof ArrayAccess)
+            && isset($params['product']['id_product_attribute'])) {
+            return (int) $params['product']['id_product_attribute'];
+        }
+
+        return (int) Tools::getValue('id_product_attribute');
+    }
+
+    /**
+     * Características del producto elegidas en la configuración, en el orden de la configuración
+     *
+     * @return array [['id_feature', 'name', 'value'], ...]
+     */
+    protected function chosenFeatures($idProduct, $csv, $auto = false)
+    {
+        $want = self::ids($csv);
+        if (!$want && $auto && $idProduct) {
+            // sin elegir en la configuración: las características del producto por su orden
+            $want = array_map('intval', array_column((array) Db::getInstance()->executeS('SELECT DISTINCT fp.`id_feature`
+                FROM `' . _DB_PREFIX_ . 'feature_product` fp
+                INNER JOIN `' . _DB_PREFIX_ . 'feature` f ON (f.`id_feature` = fp.`id_feature`)
+                WHERE fp.`id_product` = ' . (int) $idProduct . ' AND fp.`id_feature` NOT IN (0' . (self::ids(Configuration::get('JF_DIM_FEATURES')) ? ',' . implode(',', self::ids(Configuration::get('JF_DIM_FEATURES'))) : '') . ')
+                ORDER BY f.`position`'), 'id_feature'));
+        }
+        if (!$want || !$idProduct) {
+            return [];
+        }
+        $rows = Db::getInstance()->executeS('SELECT fp.`id_feature`, fl.`name`, fvl.`value`
+            FROM `' . _DB_PREFIX_ . 'feature_product` fp
+            INNER JOIN `' . _DB_PREFIX_ . 'feature_lang` fl ON (fl.`id_feature` = fp.`id_feature` AND fl.`id_lang` = ' . (int) $this->context->language->id . ')
+            INNER JOIN `' . _DB_PREFIX_ . 'feature_value_lang` fvl ON (fvl.`id_feature_value` = fp.`id_feature_value` AND fvl.`id_lang` = ' . (int) $this->context->language->id . ')
+            WHERE fp.`id_product` = ' . (int) $idProduct . ' AND fp.`id_feature` IN (' . implode(',', $want) . ')');
+        $byFeature = [];
+        foreach ((array) $rows as $r) {
+            $id = (int) $r['id_feature'];
+            if (!isset($byFeature[$id])) {
+                $byFeature[$id] = ['id_feature' => $id, 'name' => $r['name'], 'value' => $r['value']];
+            } else {
+                $byFeature[$id]['value'] .= ', ' . $r['value'];
+            }
+        }
+        $out = [];
+        foreach ($want as $id) {
+            if (isset($byFeature[$id]) && trim($byFeature[$id]['value']) !== '') {
+                $out[] = $byFeature[$id];
+            }
+        }
+
+        return $out;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Front                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * PrestaShop 9 pinta los filtros (ps_facetedsearch) de las categorías antes de que Warehouse cargue sus
+     * opciones en displayHeader (para los datos estructurados), y la plantilla de filtros de Warehouse daba
+     * avisos «Undefined array key iqitTheme». Se cargan antes, solo en los listados y si aún no están.
+     */
+    protected function preloadWarehouseOptions($controller)
+    {
+        if (!($controller instanceof ProductListingFrontController) || $this->context->smarty->getTemplateVars('iqitTheme')
+            || !Module::isEnabled('iqitthemeeditor')) {
+            return;
+        }
+        $editor = Module::getInstanceByName('iqitthemeeditor');
+        if (!$editor || !method_exists($editor, 'getOptions')) {
+            return;
+        }
+        try {
+            $options = $editor->getOptions((string) Configuration::get('iqitthemeed_options'));
+            if (is_array($options)) {
+                $this->context->smarty->assign('iqitTheme', $options);
+            }
+        } catch (\Throwable $e) {
+            // sin opciones: Warehouse las carga después como siempre
+        }
+    }
+
+    public function hookActionFrontControllerSetMedia()
+    {
+        $controller = $this->context->controller;
+        $this->preloadWarehouseOptions($controller);
+        if (!isset($controller->php_self) || $controller->php_self !== 'product') {
+            return;
+        }
+        $this->context->smarty->assign('jf_conf', [
+            'below' => Configuration::get('JF_BELOW') === 'sections' ? 'sections' : 'tabs',
+        ]);
+        $controller->registerStylesheet('module-josrafichaproducto', 'modules/' . $this->name . '/views/css/front.css', ['media' => 'all', 'priority' => 900]);
+        $controller->registerJavascript('module-josrafichaproducto', 'modules/' . $this->name . '/views/js/front.js', ['position' => 'bottom', 'priority' => 900]);
+        Media::addJsDef(['josraficha' => [
+            'ratesUrl' => $this->context->link->getModuleLink($this->name, 'rates', [], true),
+            'months' => (int) Configuration::get('JF_FIN_MONTHS'),
+            'from' => (bool) Configuration::get('JF_FIN_FROM'),
+            'descCollapse' => (bool) Configuration::get('JF_DESC_COLLAPSE'),
+            'descHeight' => max(120, (int) Configuration::get('JF_DESC_HEIGHT')),
+            'txt' => [
+                'month' => $this->l('/mes'),
+                'months' => $this->l('meses'),
+                'from' => $this->l('o desde %s/mes'),
+                'calc' => $this->l('calcular'),
+                'readMore' => $this->l('Leer la descripción completa'),
+                'readLess' => $this->l('Mostrar menos'),
+                'adding' => $this->l('Añadiendo…'),
+                'added' => $this->l('¡Añadido al carrito!'),
+                'payIn' => $this->l('%n pagos de'),
+                'noInterest' => $this->l('sin intereses'),
+            ],
+        ]]);
+    }
+
+    /** Colores de la ficha (variables CSS); 'tema' = los que ponga ficha.css del tema hijo */
+    public static function palettes()
+    {
+        return [
+            'ambar' => ['accent' => '#f6b800', 'accent-dark' => '#e3a700', 'accent-soft' => '#fff6d6', 'accent-text' => '#8a6100',
+                'on-accent' => '#1b1b1f', 'price' => '#d7261e', 'ink' => '#1b1b1f', 'line' => '#ececef', 'soft' => '#f6f6f8',
+                'accent-shadow' => 'rgba(246,184,0,.35)'],
+            'azul' => ['accent' => '#143ab5', 'accent-dark' => '#0f2c8c', 'accent-soft' => '#eaf0ff', 'accent-text' => '#143ab5',
+                'on-accent' => '#ffffff', 'price' => '#143ab5', 'ink' => '#141a2b', 'line' => '#e6eaf3', 'soft' => '#f3f6fc',
+                'accent-shadow' => 'rgba(20,58,181,.28)'],
+            'rojo' => ['accent' => '#d7261e', 'accent-dark' => '#a91a14', 'accent-soft' => '#fdeeea', 'accent-text' => '#d7261e',
+                'on-accent' => '#ffffff', 'price' => '#d7261e', 'ink' => '#16171b', 'line' => '#ecebe7', 'soft' => '#f6f5f2',
+                'accent-shadow' => 'rgba(215,38,30,.25)'],
+        ];
+    }
+
+    public function hookDisplayHeader()
+    {
+        $controller = $this->context->controller;
+        if (!isset($controller->php_self) || $controller->php_self !== 'product') {
+            return '';
+        }
+        $all = self::palettes();
+        $key = (string) Configuration::get('JF_PALETTE');
+        if (!isset($all[$key])) {
+            return $this->ccfHiddenCss();
+        }
+        $css = '';
+        foreach ($all[$key] as $k => $v) {
+            $css .= '--jf-' . $k . ':' . $v . ';';
+        }
+
+        return '<style id="jf-palette">html:root{' . $css . '}</style>' . $this->ccfHiddenCss();
+    }
+
+    /**
+     * CaixaBank no operativo (y la opción de ocultarlo activada): no se muestra ni se le pregunta nada.
+     * Cuando toca volver a probar (cada 15 minutos) se deja ver la pestaña: la petición de tarifas hace la prueba
+     * y, si sigue sin responder, la pestaña se vuelve a esconder.
+     */
+    protected function ccfHidden()
+    {
+        return Configuration::get('JF_FIN_CCF_AUTOHIDE') && JosraCcfStatus::isDown() && !JosraCcfStatus::probeDue();
+    }
+
+    /** el simulador propio del módulo de CaixaBank (#cpc_product) también se oculta */
+    protected function ccfHiddenCss()
+    {
+        return $this->ccfHidden() ? '<style id="jf-ccf-off">#cpc_product{display:none!important}</style>' : '';
+    }
+
+    public function hookDisplayJosraFichaVariants($params)
+    {
+        if (!Configuration::get('JF_VARIANTS') || empty($params['groups']) || !is_array($params['groups'])) {
+            return '';
+        }
+        $idProduct = $this->productIdFrom($params);
+        if (!$idProduct) {
+            return '';
+        }
+        $groups = JfVariants::build($this, $idProduct, $params['groups'],
+            (bool) Configuration::get('JF_VARIANTS_PRICE'), (bool) Configuration::get('JF_VARIANTS_STOCK'),
+            (bool) Configuration::get('JF_VARIANTS_FINAL'), $this->attributeIdFrom($params));
+        if (!$groups) {
+            return '';
+        }
+        $this->context->smarty->assign(['jf_groups' => $groups, 'jf_show_price' => (bool) Configuration::get('JF_VARIANTS_PRICE')]);
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/variants.tpl');
+    }
+
+    public function hookDisplayJosraFichaChips($params)
+    {
+        $max = (int) Configuration::get('JF_HL_CHIPS');
+        $features = $max > 0 ? array_slice($this->chosenFeatures($this->productIdFrom($params), Configuration::get('JF_HL_FEATURES'), (bool) Configuration::get('JF_HL_AUTO')), 0, $max) : [];
+        if (!$features) {
+            return '';
+        }
+        $this->context->smarty->assign(['jf_features' => $features]);
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/chips.tpl');
+    }
+
+    public function hookDisplayJosraFichaHighlights($params)
+    {
+        $max = max(1, (int) Configuration::get('JF_HL_MAX'));
+        $features = array_slice($this->chosenFeatures($this->productIdFrom($params), Configuration::get('JF_HL_FEATURES'), (bool) Configuration::get('JF_HL_AUTO')), 0, $max);
+        if (!$features) {
+            return '';
+        }
+        $name = '';
+        if (!empty($params['product']['name'])) {
+            $name = $params['product']['name'];
+        }
+        $this->context->smarty->assign(['jf_features' => $features, 'jf_product_name' => $name]);
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/highlights.tpl');
+    }
+
+    public function hookDisplayJosraFichaDims($params)
+    {
+        $features = $this->chosenFeatures($this->productIdFrom($params), Configuration::get('JF_DIM_FEATURES'));
+        if (!$features) {
+            return '';
+        }
+        $this->context->smarty->assign(['jf_features' => $features]);
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/dims.tpl');
+    }
+
+    public function hookDisplayJosraFichaFinance($params)
+    {
+        if (!Configuration::get('JF_FIN')) {
+            return '';
+        }
+        $ccf = Configuration::get('JF_FIN_CCF') && Module::isEnabled('caixabankconsumerfinance')
+            && Configuration::get('CCF_STORE_CODE') && Configuration::get('CCF_SHOW_PRODUCT_PAGE_SWITCH')
+            && !$this->ccfHidden();
+        $aplazame = Configuration::get('JF_FIN_APLAZAME') && Module::isEnabled('aplazame');
+        $paypal = Configuration::get('JF_FIN_PAYPAL') && (Module::isEnabled('josrapaypal') || Module::isEnabled('paypal') || Module::isEnabled('ps_checkout'));
+        if (!$ccf && !$aplazame && !$paypal) {
+            return '';
+        }
+        $this->context->smarty->assign([
+            'jf_ccf' => (bool) $ccf,
+            'jf_aplazame' => (bool) $aplazame,
+            'jf_paypal' => (bool) $paypal,
+            'jf_id_product' => $this->productIdFrom($params),
+            'jf_id_product_attribute' => $this->attributeIdFrom($params),
+        ]);
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/finance.tpl');
+    }
+
+    public function hookDisplayJosraFichaNav($params)
+    {
+        if (!Configuration::get('JF_NAV')) {
+            return '';
+        }
+        $sections = isset($params['sections']) && is_array($params['sections']) ? $params['sections'] : [];
+        if (!$sections) {
+            return '';
+        }
+        $this->context->smarty->assign(['jf_sections' => $sections]);
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/nav.tpl');
+    }
+
+    public function hookDisplayJosraFichaSticky($params)
+    {
+        if (!Configuration::get('JF_STICKY')) {
+            return '';
+        }
+
+        return $this->fetch('module:' . $this->name . '/views/templates/hook/sticky.tpl');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Configuración                                                      */
+    /* ------------------------------------------------------------------ */
+
+    public function getContent()
+    {
+        $out = '';
+        if (Tools::isSubmit('submitJosraFicha')) {
+            foreach (self::defaults() as $k => $v) {
+                if (in_array($k, ['JF_HL_FEATURES', 'JF_DIM_FEATURES'], true)) {
+                    $vals = Tools::getValue($k . '_list');
+                    Configuration::updateValue($k, implode(',', array_map('intval', is_array($vals) ? $vals : [])));
+                } elseif ($k === 'JF_PALETTE') {
+                    $p = (string) Tools::getValue($k);
+                    Configuration::updateValue($k, isset(self::palettes()[$p]) || $p === 'tema' ? $p : 'ambar');
+                } elseif ($k === 'JF_BELOW') {
+                    Configuration::updateValue($k, Tools::getValue($k) === 'sections' ? 'sections' : 'tabs');
+                } elseif (in_array($k, ['JF_HL_CHIPS', 'JF_HL_MAX', 'JF_FIN_MONTHS', 'JF_DESC_HEIGHT'], true)) {
+                    Configuration::updateValue($k, max(0, (int) Tools::getValue($k)));
+                } else {
+                    Configuration::updateValue($k, (int) (bool) Tools::getValue($k));
+                }
+            }
+            $out .= $this->displayConfirmation($this->l('Ajustes guardados.'));
+        }
+        if (Tools::isSubmit('submitJfThemeChild') || Tools::isSubmit('submitJfThemeParent')) {
+            $res = Tools::isSubmit('submitJfThemeChild') ? JfThemeSwitch::toChild() : JfThemeSwitch::toParent();
+            $out .= $res === true
+                ? $this->displayConfirmation(Tools::isSubmit('submitJfThemeChild')
+                    ? $this->l('Tema hijo activado. Se han conservado las posiciones de los módulos, los tamaños de imagen y las disposiciones de página.')
+                    : $this->l('Vuelto al tema Warehouse.'))
+                : $this->displayError($res);
+        }
+
+        return $out . $this->renderForm() . $this->renderThemeForm();
+    }
+
+    protected function ccfStatusText()
+    {
+        $txt = $this->l('CaixaBank no tiene horario fijo: a ratos (noches, fines de semana) su servicio no responde. Activado, en cuanto se detecta se ocultan la pestaña, el «desde X €/mes» y el simulador del módulo de CaixaBank, y no se le pregunta nada; cada 15 minutos se prueba si ha vuelto. También lo usa Josra Checkout para ocultar el pago con CaixaBank. Desactivado, sale siempre (con las últimas tarifas guardadas si no responde).');
+        if (JosraCcfStatus::isDown()) {
+            $txt .= ' ' . sprintf($this->l('Ahora: NO operativo desde el %s.'), date('d/m/Y H:i', JosraCcfStatus::downSince()));
+        } else {
+            $txt .= ' ' . $this->l('Ahora: operativo.');
+        }
+
+        return $txt;
+    }
+
+    protected function featureOptions()
+    {
+        $opts = [];
+        foreach (Feature::getFeatures((int) $this->context->language->id) as $f) {
+            $opts[] = ['id' => (int) $f['id_feature'], 'name' => $f['name']];
+        }
+
+        return $opts;
+    }
+
+    protected function sw($name, $label, $desc = '')
+    {
+        $input = [
+            'type' => version_compare(_PS_VERSION_, '1.6', '>=') ? 'switch' : 'radio',
+            'label' => $label,
+            'name' => $name,
+            'is_bool' => true,
+            'values' => [
+                ['id' => $name . '_on', 'value' => 1, 'label' => $this->l('Sí')],
+                ['id' => $name . '_off', 'value' => 0, 'label' => $this->l('No')],
+            ],
+        ];
+        if ($desc !== '') {
+            $input['desc'] = $desc;
+        }
+
+        return $input;
+    }
+
+    protected function renderForm()
+    {
+        $features = $this->featureOptions();
+        $ccfInstalled = Module::isInstalled('caixabankconsumerfinance');
+        $aplInstalled = Module::isInstalled('aplazame');
+
+        $forms = [];
+        $forms[] = ['form' => [
+            'legend' => ['title' => $this->l('Variantes'), 'icon' => 'icon-th-large'],
+            'input' => [
+                $this->sw('JF_VARIANTS', $this->l('Variantes en tarjetas'), $this->l('Cada opción en una tarjeta en lugar del desplegable. Si lo desactivas se ven como las pinta el tema.')),
+                $this->sw('JF_VARIANTS_PRICE', $this->l('Diferencia de precio'), $this->l('Muestra en cada opción cuánto sube o baja el precio respecto a lo elegido ("Incluido", "+45,00 €").')),
+                $this->sw('JF_VARIANTS_STOCK', $this->l('Avisar de sin stock'), $this->l('Las opciones sin stock salen tachadas con "Sin stock" (o "Bajo pedido" si se pueden pedir sin stock).')),
+                $this->sw('JF_VARIANTS_FINAL', $this->l('Precio final en cada opción'), $this->l('En las opciones que cambian el precio, además de la diferencia se ve el precio total con esa opción.')),
+            ],
+            'submit' => ['title' => $this->l('Guardar'), 'name' => 'submitJosraFicha'],
+        ]];
+        $forms[] = ['form' => [
+            'legend' => ['title' => $this->l('Destacados y medidas'), 'icon' => 'icon-star'],
+            'description' => $this->l('Salen de las características de cada producto (Catálogo > Atributos y características). Si un producto no tiene alguna, simplemente no se muestra.'),
+            'input' => [
+                ['type' => 'select', 'label' => $this->l('Características destacadas'), 'name' => 'JF_HL_FEATURES_list[]', 'id' => 'JF_HL_FEATURES_list', 'multiple' => true, 'size' => 10,
+                    'options' => ['query' => $features, 'id' => 'id', 'name' => 'name'],
+                    'desc' => $this->l('Las primeras salen como etiquetas bajo el resumen y todas en la sección "Lo más destacado". Salen en el orden de las características en el catálogo. Ctrl + clic para elegir varias.')],
+                $this->sw('JF_HL_AUTO', $this->l('Si no eliges ninguna, usar las del producto'), $this->l('Sin características destacadas elegidas, se usan las del propio producto en su orden (sin las de medidas).')),
+                ['type' => 'text', 'label' => $this->l('Etiquetas bajo el resumen'), 'name' => 'JF_HL_CHIPS', 'class' => 'fixed-width-sm', 'desc' => $this->l('Cuántas destacadas se ven como etiquetas (0 = ninguna).')],
+                ['type' => 'text', 'label' => $this->l('Máximo en "Lo más destacado"'), 'name' => 'JF_HL_MAX', 'class' => 'fixed-width-sm'],
+                ['type' => 'select', 'label' => $this->l('Medidas en grande'), 'name' => 'JF_DIM_FEATURES_list[]', 'id' => 'JF_DIM_FEATURES_list', 'multiple' => true, 'size' => 8,
+                    'options' => ['query' => $features, 'id' => 'id', 'name' => 'name'],
+                    'desc' => $this->l('Por ejemplo altura del asiento, del manillar y distancia entre ejes. Se ven en recuadros junto a la ficha técnica. Ctrl + clic para elegir varias.')],
+            ],
+            'submit' => ['title' => $this->l('Guardar'), 'name' => 'submitJosraFicha'],
+        ]];
+        $finInputs = [
+            $this->sw('JF_FIN', $this->l('Simulador de financiación'), $this->l('Agrupa en una tarjeta con pestañas los simuladores de los módulos de financiación que tengas.')),
+            $this->sw('JF_FIN_CCF', $this->l('Pestaña Financiación CaixaBank'), $ccfInstalled
+                ? $this->l('Usa las tarifas reales de tu cuenta (módulo caixabankconsumerfinance): el cliente elige los meses y ve cuota, TIN/TAE y total.')
+                : $this->l('El módulo caixabankconsumerfinance no está instalado.')),
+            $this->sw('JF_FIN_CCF_AUTOHIDE', $this->l('Ocultar CaixaBank cuando no esté operativo'), $ccfInstalled
+                ? $this->ccfStatusText()
+                : $this->l('El módulo caixabankconsumerfinance no está instalado: esta opción no hace nada.')),
+            $this->sw('JF_FIN_APLAZAME', $this->l('Pestaña Aplazame'), $aplInstalled
+                ? $this->l('Muestra dentro de la pestaña el simulador del propio módulo de Aplazame.')
+                : $this->l('El módulo aplazame no está instalado.')),
+            ['type' => 'text', 'label' => $this->l('Meses elegidos al entrar'), 'name' => 'JF_FIN_MONTHS', 'class' => 'fixed-width-sm', 'suffix' => $this->l('meses'),
+                'desc' => $this->l('Si la entidad no ofrece ese plazo se elige el más cercano.')],
+            $this->sw('JF_FIN_PAYPAL', $this->l('Pestaña PayPal (paga en 3 plazos)'), $this->l('Mueve aquí el mensaje de PayPal "Paga en 3 plazos" y muestra los 3 pagos en grande. Solo sale si PayPal lo ofrece para ese importe.')),
+            $this->sw('JF_FIN_FROM', $this->l('"o desde X €/mes" bajo el precio'), $this->l('La cuota más baja de CaixaBank, debajo del precio.')),
+        ];
+        $forms[] = ['form' => [
+            'legend' => ['title' => $this->l('Financiación'), 'icon' => 'icon-credit-card'],
+            'input' => $finInputs,
+            'submit' => ['title' => $this->l('Guardar'), 'name' => 'submitJosraFicha'],
+        ]];
+        $forms[] = ['form' => [
+            'legend' => ['title' => $this->l('Navegación'), 'icon' => 'icon-list'],
+            'input' => [
+                ['type' => 'select', 'label' => $this->l('Colores de la ficha'), 'name' => 'JF_PALETTE',
+                    'options' => ['query' => [
+                        ['id' => 'ambar', 'name' => $this->l('Ámbar MTR (botones ámbar, precios en rojo)')],
+                        ['id' => 'azul', 'name' => $this->l('Azul (botones y precios azules)')],
+                        ['id' => 'rojo', 'name' => $this->l('Rojo carrera')],
+                        ['id' => 'tema', 'name' => $this->l('Los del tema hijo (ficha.css)')],
+                    ], 'id' => 'id', 'name' => 'name'],
+                    'desc' => $this->l('Ponla igual que la paleta que importes en el editor de Warehouse.')],
+                ['type' => 'select', 'label' => $this->l('Parte de abajo'), 'name' => 'JF_BELOW',
+                    'options' => ['query' => [
+                        ['id' => 'tabs', 'name' => $this->l('En pestañas (Ficha técnica, Descripción, Descargas, Marca...)')],
+                        ['id' => 'sections', 'name' => $this->l('En línea, una sección debajo de otra, con menú')],
+                    ], 'id' => 'id', 'name' => 'name'],
+                    'desc' => $this->l('"Lo más destacado" sale siempre encima, fuera de las pestañas.')],
+                $this->sw('JF_NAV', $this->l('Menú de secciones'), $this->l('Solo en línea: barra con Destacado / Ficha técnica / Descripción que se queda arriba al bajar, con el precio y el botón de comprar.')),
+                $this->sw('JF_STICKY', $this->l('Barra fija de compra en móvil'), $this->l('Al pasar el botón de comprar aparece abajo una barra con el precio y "Añadir al carrito".')),
+                $this->sw('JF_DESC_COLLAPSE', $this->l('Descripción larga plegada'), $this->l('Se ve el principio y un botón para leerla entera.')),
+                ['type' => 'text', 'label' => $this->l('Altura visible de la descripción'), 'name' => 'JF_DESC_HEIGHT', 'class' => 'fixed-width-sm', 'suffix' => 'px'],
+            ],
+            'submit' => ['title' => $this->l('Guardar'), 'name' => 'submitJosraFicha'],
+        ]];
+
+        $values = [];
+        foreach (self::defaults() as $k => $v) {
+            $values[$k] = Configuration::get($k);
+        }
+        $values['JF_HL_FEATURES_list[]'] = self::ids(Configuration::get('JF_HL_FEATURES'));
+        $values['JF_DIM_FEATURES_list[]'] = self::ids(Configuration::get('JF_DIM_FEATURES'));
+
+        $h = $this->helper('submitJosraFicha');
+        $h->tpl_vars = ['fields_value' => $values, 'languages' => $this->context->controller->getLanguages(), 'id_language' => $this->context->language->id];
+
+        return $h->generateForm($forms);
+    }
+
+    protected function renderThemeForm()
+    {
+        $st = array_map(function ($v) {
+            return is_string($v) ? htmlspecialchars($v, ENT_QUOTES, 'UTF-8') : $v;
+        }, JfThemeSwitch::status());
+        if (!$st['child_exists']) {
+            $text = $this->l('No está subido el tema hijo: copia la carpeta warehousechild en /themes/ para poder activarlo desde aquí.');
+        } elseif ($st['active'] === $st['child']) {
+            $text = sprintf($this->l('Activo: %s (hijo de %s).'), $st['child'], $st['parent']);
+        } else {
+            $text = sprintf($this->l('Activo: %s. Puedes activar el tema hijo %s sin que PrestaShop vuelva a colocar los módulos, los tamaños de imagen ni la configuración del tema como vienen de fábrica (lo que pasaría activándolo desde Diseño > Tema y logotipo).'), $st['active'], $st['child']);
+        }
+        $buttons = [];
+        if ($st['child_exists'] && $st['active'] !== $st['child'] && $st['active'] === $st['parent']) {
+            $buttons[] = ['type' => 'submit', 'name' => 'submitJfThemeChild', 'title' => $this->l('Activar tema hijo'), 'icon' => 'process-icon-ok', 'class' => 'btn btn-default pull-right'];
+        }
+        if ($st['active'] === $st['child']) {
+            $buttons[] = ['type' => 'submit', 'name' => 'submitJfThemeParent', 'title' => $this->l('Volver a Warehouse'), 'icon' => 'process-icon-back', 'class' => 'btn btn-default pull-right'];
+        }
+        $form = ['form' => [
+            'legend' => ['title' => $this->l('Tema hijo'), 'icon' => 'icon-picture'],
+            'input' => [['type' => 'html', 'label' => $this->l('Estado'), 'name' => 'jf_theme_status',
+                'html_content' => '<p class="form-control-static">' . $text . '</p>']],
+            'buttons' => $buttons,
+        ]];
+        $h = $this->helper('submitJfTheme');
+        $h->tpl_vars = ['fields_value' => ['jf_theme_status' => ''],
+            'languages' => $this->context->controller->getLanguages(), 'id_language' => $this->context->language->id];
+
+        return $h->generateForm([$form]);
+    }
+
+    protected function helper($submit)
+    {
+        $h = new HelperForm();
+        $h->show_toolbar = false;
+        $h->module = $this;
+        $h->name_controller = $this->name;
+        $h->identifier = 'id_module';
+        $h->default_form_language = (int) $this->context->language->id;
+        $h->allow_employee_form_lang = (int) Configuration::get('PS_BO_ALLOW_EMPLOYEE_FORM_LANG');
+        $h->token = Tools::getAdminTokenLite('AdminModules');
+        $h->currentIndex = $this->context->link->getAdminLink('AdminModules', false) . '&configure=' . $this->name . '&tab_module=' . $this->tab . '&module_name=' . $this->name;
+        $h->submit_action = $submit;
+
+        return $h;
+    }
+}
