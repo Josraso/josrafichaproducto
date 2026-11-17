@@ -35,7 +35,7 @@ class Josrafichaproducto extends Module
     {
         $this->name = 'josrafichaproducto';
         $this->tab = 'front_office_features';
-        $this->version = '1.3.0';
+        $this->version = '1.3.1';
         $this->author = 'Josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '1.7.1.0', 'max' => _PS_VERSION_];

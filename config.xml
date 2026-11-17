@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<module>
+    <name>josrafichaproducto</name>
+    <displayName><![CDATA[Josra Ficha de producto]]></displayName>
+    <version><![CDATA[1.3.1]]></version>
+    <description><![CDATA[Variantes en tarjetas con precio y stock, destacados, medidas, simulador de financiaci&oacute;n, men&uacute; de secciones y barra fija de compra.]]></description>
+    <author><![CDATA[Josra]]></author>
+    <tab><![CDATA[front_office_features]]></tab>
+    <is_configurable>1</is_configurable>
+    <need_instance>0</need_instance>
+</module>

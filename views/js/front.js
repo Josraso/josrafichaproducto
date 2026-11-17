@@ -306,10 +306,28 @@
   /* ---------------- barra fija y menú de secciones ---------------- */
 
   function headerOffset() {
-    var h = $('#header .sticky-header, #header.sticky-header, .header-nav-sticky, #iqit-sticky-header');
+    // Warehouse pega arriba el menú (.stuck-header-element) o la cabecera entera al bajar
     var off = 0;
-    if (h) { var r = h.getBoundingClientRect(); if (r.top <= 1 && r.bottom > 0) { off = r.bottom; } }
+    $$('.stuck-header-element, #header .sticky-header, #header.sticky-header, .header-nav-sticky, #iqit-sticky-header').forEach(function (h) {
+      var r = h.getBoundingClientRect();
+      if (r.top <= 1 && r.bottom > 0 && r.bottom > off) { off = r.bottom; }
+    });
     return off;
+  }
+
+  /* baja hasta un bloque dejando libre la cabecera fija; la de Warehouse solo aparece al bajar,
+     así que al terminar se vuelve a medir y se corrige si ha quedado tapado */
+  function scrollToBox(el) {
+    var go = function () {
+      var y = el.getBoundingClientRect().top + window.pageYOffset - headerOffset() - 20;
+      window.scrollTo({ top: y, behavior: 'smooth' });
+    };
+    go();
+    setTimeout(function () {
+      var t = el.getBoundingClientRect().top;
+      var h = headerOffset();
+      if (t < h + 8 || t > h + 60) { go(); }
+    }, 700);
   }
 
   function initSticky() {
@@ -414,8 +432,7 @@
         if (!pane) { return; }
         e.preventDefault();
         show(id);
-        var y = box.getBoundingClientRect().top + window.pageYOffset - headerOffset() - 20;
-        window.scrollTo({ top: y, behavior: 'smooth' });
+        scrollToBox(box);
       }, true);
     });
   }
