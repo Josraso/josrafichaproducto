@@ -206,16 +206,11 @@
         state.rates = (data && data.rates) || [];
         state.minCuota = null;
         state.rates.forEach(function (r) { if (r.cuota > 0 && (state.minCuota === null || r.cuota < state.minCuota)) { state.minCuota = r.cuota; } });
-        if (!state.rates.length && !retry && !(data && data.down)) {
+        if (!state.rates.length && !retry) {
           // fallo puntual de CaixaBank: se reintenta una vez antes de rendirse
           setTimeout(function () { if (req === state.req) { loadRates(null, true); } }, 2500);
         }
-        if (data && data.down) {
-          // CaixaBank no operativo: ni pestaña ni simulador del módulo de CaixaBank
-          useCcfOriginal(false);
-          tab.hidden = true;
-          $$('#cpc_product').forEach(function (w) { w.style.display = 'none'; });
-        } else if (state.rates.length) {
+        if (state.rates.length) {
           useCcfOriginal(false);
           tab.hidden = false;
           chooseMonths(); paintMonths(); paintRate();
@@ -377,11 +372,14 @@
 
   /* ---------------- descripción plegada ---------------- */
 
-  function initCollapse() {
-    if (!cfg.descCollapse) { return; }
-    $$('[data-jf-collapse]').forEach(function (box) {
-      var inner = $('.jf-collapse__inner', box) || box;
-      if (inner.scrollHeight <= cfg.descHeight + 80) { return; }
+  function setupCollapse(box) {
+    if (!cfg.descCollapse || box.getAttribute('data-jf-collapse-done')) { return; }
+    var inner = $('.jf-collapse__inner', box) || box;
+    // en una pestaña cerrada no se puede medir: se hace al abrirla
+    if (inner.scrollHeight === 0) { return; }
+    box.setAttribute('data-jf-collapse-done', '1');
+    if (inner.scrollHeight <= cfg.descHeight + 80) { return; }
+    (function () {
       box.classList.add('is-collapsed');
       inner.style.maxHeight = cfg.descHeight + 'px';
       var btn = document.createElement('button');
@@ -394,7 +392,90 @@
         if (!open) { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       });
       box.appendChild(btn);
-    });
+    })();
+  }
+
+  function initCollapse() {
+    if (!cfg.descCollapse) { return; }
+    $$('[data-jf-collapse]').forEach(setupCollapse);
+  }
+
+  /* ---------------- «Ver descripción completa», estrellas de opiniones... ----------------
+     Van sin cambiar la dirección (#): si el cliente ya ha elegido otra combinación, un cambio de # hace que
+     PrestaShop crea que ha pulsado «atrás», vuelva a la combinación inicial y cambie el precio. */
+
+  function goTo(id) {
+    var target = id ? document.getElementById(id) : null;
+    var tabBtn = id ? $('[data-jf-tabbtn="' + id + '"]') : null;
+    if (!target && !tabBtn) { return false; }
+    var box = target;
+    if (tabBtn) {
+      tabBtn.click();
+      box = tabBtn.closest('[data-jf-tabs]') || target;
+    }
+    scrollToBox(box);
+    var collapse = target && (target.hasAttribute('data-jf-collapse') ? target : $('[data-jf-collapse]', target));
+    if (collapse) {
+      // dentro de una pestaña que estaba cerrada aún no se había plegado: se pliega ahora y se abre
+      setupCollapse(collapse);
+      var btn = $('.jf-collapse__btn', collapse);
+      if (btn && !collapse.classList.contains('is-open')) { setTimeout(function () { btn.click(); }, 450); }
+    }
+    return true;
+  }
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('[data-jf-goto]') : null;
+    if (!a) { return; }
+    var id = (a.getAttribute('data-jf-goto') || a.getAttribute('href') || '').replace(/^#/, '');
+    // siempre se para el enlace, aunque no haya destino: así nunca cambia la dirección
+    e.preventDefault();
+    e.stopPropagation();
+    goTo(id);
+  }, true);
+
+  /* ---------------- colores: «los del tema de la tienda» ---------------- */
+
+  function parseColor(str) {
+    var m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s\/]+([\d.]+))?/.exec(str || '');
+    if (!m) { return null; }
+    if (typeof m[4] !== 'undefined' && Number(m[4]) < 0.5) { return null; }
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+  function hex(c) { return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join(''); }
+  function mixC(a, b, w) { return [0, 1, 2].map(function (i) { return a[i] * (1 - w) + b[i] * w; }); }
+  function luma(c) { return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; }
+  function colorOf(sel, prop) {
+    var el = $(sel);
+    if (!el) { return null; }
+    var c = parseColor(window.getComputedStyle(el)[prop]);
+    // blanco o casi blanco no sirve como color de acento
+    return c && luma(c) < 0.95 ? c : null;
+  }
+
+  function themePalette() {
+    if (cfg.palette !== 'auto') { return; }
+    var accent = colorOf('.product-add-to-cart .add-to-cart', 'backgroundColor')
+      || colorOf('[data-button-action="add-to-cart"]', 'backgroundColor')
+      || colorOf('.btn-primary', 'backgroundColor');
+    if (!accent) { return; }
+    var price = colorOf('.product-prices .current-price-value', 'color') || colorOf('.product-prices .current-price', 'color') || accent;
+    var ink = colorOf('#product h1', 'color') || colorOf('body', 'color') || [22, 23, 27];
+    var light = luma(accent) > 0.6;
+    var btnText = parseColor(window.getComputedStyle($('[data-button-action="add-to-cart"]') || document.body).color);
+    var onAccent = btnText || (light ? ink : [255, 255, 255]);
+    var vars = {
+      'accent': hex(accent),
+      'accent-dark': hex(mixC(accent, [0, 0, 0], 0.18)),
+      'accent-soft': hex(mixC(accent, [255, 255, 255], 0.9)),
+      'accent-text': hex(light ? mixC(accent, [0, 0, 0], 0.45) : accent),
+      'on-accent': hex(onAccent),
+      'price': hex(price),
+      'ink': hex(ink),
+      'accent-shadow': 'rgba(' + accent.map(Math.round).join(',') + ',.28)'
+    };
+    var root = document.documentElement;
+    Object.keys(vars).forEach(function (k) { root.style.setProperty('--jf-' + k, vars[k]); });
   }
 
   /* ---------------- pestañas de la parte de abajo ---------------- */
@@ -410,7 +491,13 @@
           b.tabIndex = on ? 0 : -1;
           if (on && focus) { b.focus(); }
         });
-        $$('[data-jf-tabpane]', box).forEach(function (p) { p.hidden = p.getAttribute('data-jf-tabpane') !== id; });
+        $$('[data-jf-tabpane]', box).forEach(function (p) {
+          p.hidden = p.getAttribute('data-jf-tabpane') !== id;
+          if (!p.hidden) {
+            if (p.hasAttribute('data-jf-collapse')) { setupCollapse(p); }
+            $$('[data-jf-collapse]', p).forEach(setupCollapse);
+          }
+        });
       };
       btns.forEach(function (b, i) {
         b.addEventListener('click', function () { show(b.getAttribute('data-jf-tabbtn')); });
@@ -426,7 +513,7 @@
       // enlaces a una pestaña (p. ej. "Ver descripción completa")
       document.addEventListener('click', function (e) {
         var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
-        if (!a) { return; }
+        if (!a || a.hasAttribute('data-jf-goto')) { return; }
         var id = a.getAttribute('href').slice(1);
         var pane = id ? box.querySelector('[data-jf-tabpane="' + id + '"]') : null;
         if (!pane) { return; }
@@ -480,6 +567,7 @@
 
   function init() {
     document.documentElement.classList.add('jf-ficha');
+    themePalette();
     initFinance();
     initSticky();
     initNav();

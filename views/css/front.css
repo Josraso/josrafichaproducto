@@ -19,9 +19,12 @@
 }
 
 /* ---------- variantes en tarjetas ---------- */
-.jf-variant { margin: 0 0 16px; width: 100%; }
-.jf-variant__head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-.jf-variant__label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--jf-ink); }
+/* cada grupo (Talla, Color...) en su propia caja, bien separado del siguiente */
+.jf-variant { margin: 0 0 14px; width: 100%; padding: 14px; border: 1px solid var(--jf-line); border-radius: var(--jf-radius); background: var(--jf-soft); }
+.jf-variant:last-child { margin-bottom: 0; }
+.jf-variant__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.jf-variant__label { position: relative; padding-left: 12px; font-size: 15px; font-weight: 800; letter-spacing: .02em; color: var(--jf-ink); line-height: 1.2; }
+.jf-variant__label:before { content: ""; position: absolute; left: 0; top: 1px; bottom: 1px; width: 4px; border-radius: 2px; background: var(--jf-accent); }
 .jf-variant__hint { font-size: 12px; color: var(--jf-mute); }
 .jf-variant__opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .jf-opt { position: relative; display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 14px; border: 1.5px solid var(--jf-line);
@@ -52,7 +55,7 @@
 .jf-opt__delta--inc { color: var(--jf-ok); }
 .product-variants.jf-loading .jf-opt { pointer-events: none; }
 .product-variants.jf-loading .jf-opt__delta { opacity: .35; }
-@media (max-width: 575px) { .jf-variant__opts { grid-template-columns: 1fr; } }
+@media (max-width: 575px) { .jf-variant__opts { grid-template-columns: 1fr; } .jf-variant { padding: 12px; } }
 
 /* ---------- etiquetas ---------- */
 .jf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }

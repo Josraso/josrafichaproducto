@@ -16,8 +16,6 @@ if (!defined('_PS_VERSION_')) {
 require_once dirname(__FILE__) . '/classes/JfVariants.php';
 require_once dirname(__FILE__) . '/classes/JfThemeSwitch.php';
 
-require_once __DIR__ . '/classes/JosraCcfStatus.php';
-
 class Josrafichaproducto extends Module
 {
     /** Hooks propios que llama el tema hijo */
@@ -35,7 +33,7 @@ class Josrafichaproducto extends Module
     {
         $this->name = 'josrafichaproducto';
         $this->tab = 'front_office_features';
-        $this->version = '1.3.1';
+        $this->version = '1.4.0';
         $this->author = 'Josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '1.7.1.0', 'max' => _PS_VERSION_];
@@ -64,7 +62,6 @@ class Josrafichaproducto extends Module
             'JF_DIM_FEATURES' => '',
             'JF_FIN' => 1,
             'JF_FIN_CCF' => 1,
-            'JF_FIN_CCF_AUTOHIDE' => 1,
             'JF_FIN_APLAZAME' => 1,
             'JF_FIN_MONTHS' => 12,
             'JF_FIN_FROM' => 1,
@@ -72,6 +69,10 @@ class Josrafichaproducto extends Module
             'JF_VARIANTS_FINAL' => 1,
             'JF_BELOW' => 'tabs',
             'JF_PALETTE' => 'ambar',
+            'JF_C_ACCENT' => '#d7261e',
+            'JF_C_PRICE' => '#d7261e',
+            'JF_C_INK' => '#16171b',
+            'JF_C_LINE' => '#ecebe7',
             'JF_NAV' => 1,
             'JF_STICKY' => 1,
             'JF_DESC_COLLAPSE' => 1,
@@ -254,6 +255,7 @@ class Josrafichaproducto extends Module
             'from' => (bool) Configuration::get('JF_FIN_FROM'),
             'descCollapse' => (bool) Configuration::get('JF_DESC_COLLAPSE'),
             'descHeight' => max(120, (int) Configuration::get('JF_DESC_HEIGHT')),
+            'palette' => (string) Configuration::get('JF_PALETTE'),
             'txt' => [
                 'month' => $this->l('/mes'),
                 'months' => $this->l('meses'),
@@ -285,6 +287,81 @@ class Josrafichaproducto extends Module
         ];
     }
 
+    /** Campos de color de la paleta personalizada */
+    const CUSTOM_COLORS = ['JF_C_ACCENT', 'JF_C_PRICE', 'JF_C_INK', 'JF_C_LINE'];
+
+    /** Paletas que se pueden elegir (las de serie + personalizada, la del tema hijo y la del tema activo) */
+    public static function paletteKeys()
+    {
+        return array_merge(array_keys(self::palettes()), ['custom', 'auto', 'tema']);
+    }
+
+    public static function isHex($c)
+    {
+        return (bool) preg_match('/^#[0-9a-fA-F]{6}$/', (string) $c);
+    }
+
+    protected static function rgb($hex)
+    {
+        $hex = ltrim($hex, '#');
+
+        return [hexdec(substr($hex, 0, 2)), hexdec(substr($hex, 2, 2)), hexdec(substr($hex, 4, 2))];
+    }
+
+    /** Mezcla un color con otro: $w = cuánto del segundo (0..1) */
+    protected static function mix($hex, $with, $w)
+    {
+        $a = self::rgb($hex);
+        $b = self::rgb($with);
+        $out = '#';
+        for ($i = 0; $i < 3; ++$i) {
+            $out .= sprintf('%02x', (int) round($a[$i] * (1 - $w) + $b[$i] * $w));
+        }
+
+        return $out;
+    }
+
+    /** Luminosidad relativa (0 negro, 1 blanco) */
+    protected static function luma($hex)
+    {
+        $c = self::rgb($hex);
+
+        return (0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]) / 255;
+    }
+
+    /** Paleta completa a partir de los 4 colores elegidos: el resto se calcula */
+    public static function paletteFrom($accent, $price, $ink, $line)
+    {
+        $c = self::rgb($accent);
+        $light = self::luma($accent) > 0.6;
+
+        return [
+            'accent' => $accent,
+            'accent-dark' => self::mix($accent, '#000000', 0.18),
+            'accent-soft' => self::mix($accent, '#ffffff', 0.9),
+            // con un acento claro (amarillo...) el texto sobre blanco va más oscuro para que se lea
+            'accent-text' => $light ? self::mix($accent, '#000000', 0.45) : $accent,
+            'on-accent' => $light ? $ink : '#ffffff',
+            'price' => $price,
+            'ink' => $ink,
+            'line' => $line,
+            'soft' => self::mix($line, '#ffffff', 0.5),
+            'accent-shadow' => 'rgba(' . $c[0] . ',' . $c[1] . ',' . $c[2] . ',.28)',
+        ];
+    }
+
+    protected function customPalette()
+    {
+        $d = self::defaults();
+        $v = [];
+        foreach (self::CUSTOM_COLORS as $k) {
+            $c = (string) Configuration::get($k);
+            $v[] = self::isHex($c) ? strtolower($c) : $d[$k];
+        }
+
+        return self::paletteFrom($v[0], $v[1], $v[2], $v[3]);
+    }
+
     public function hookDisplayHeader()
     {
         $controller = $this->context->controller;
@@ -293,31 +370,20 @@ class Josrafichaproducto extends Module
         }
         $all = self::palettes();
         $key = (string) Configuration::get('JF_PALETTE');
-        if (!isset($all[$key])) {
-            return $this->ccfHiddenCss();
+        if ($key === 'custom') {
+            $colors = $this->customPalette();
+        } elseif (isset($all[$key])) {
+            $colors = $all[$key];
+        } else {
+            // 'tema': los de ficha.css del tema hijo; 'auto': los toma el JS del tema activo
+            return '';
         }
         $css = '';
-        foreach ($all[$key] as $k => $v) {
+        foreach ($colors as $k => $v) {
             $css .= '--jf-' . $k . ':' . $v . ';';
         }
 
-        return '<style id="jf-palette">html:root{' . $css . '}</style>' . $this->ccfHiddenCss();
-    }
-
-    /**
-     * CaixaBank no operativo (y la opción de ocultarlo activada): no se muestra ni se le pregunta nada.
-     * Cuando toca volver a probar (cada 15 minutos) se deja ver la pestaña: la petición de tarifas hace la prueba
-     * y, si sigue sin responder, la pestaña se vuelve a esconder.
-     */
-    protected function ccfHidden()
-    {
-        return Configuration::get('JF_FIN_CCF_AUTOHIDE') && JosraCcfStatus::isDown() && !JosraCcfStatus::probeDue();
-    }
-
-    /** el simulador propio del módulo de CaixaBank (#cpc_product) también se oculta */
-    protected function ccfHiddenCss()
-    {
-        return $this->ccfHidden() ? '<style id="jf-ccf-off">#cpc_product{display:none!important}</style>' : '';
+        return '<style id="jf-palette">html:root{' . $css . '}</style>';
     }
 
     public function hookDisplayJosraFichaVariants($params)
@@ -385,8 +451,7 @@ class Josrafichaproducto extends Module
             return '';
         }
         $ccf = Configuration::get('JF_FIN_CCF') && Module::isEnabled('caixabankconsumerfinance')
-            && Configuration::get('CCF_STORE_CODE') && Configuration::get('CCF_SHOW_PRODUCT_PAGE_SWITCH')
-            && !$this->ccfHidden();
+            && Configuration::get('CCF_STORE_CODE') && Configuration::get('CCF_SHOW_PRODUCT_PAGE_SWITCH');
         $aplazame = Configuration::get('JF_FIN_APLAZAME') && Module::isEnabled('aplazame');
         $paypal = Configuration::get('JF_FIN_PAYPAL') && (Module::isEnabled('josrapaypal') || Module::isEnabled('paypal') || Module::isEnabled('ps_checkout'));
         if (!$ccf && !$aplazame && !$paypal) {
@@ -440,7 +505,10 @@ class Josrafichaproducto extends Module
                     Configuration::updateValue($k, implode(',', array_map('intval', is_array($vals) ? $vals : [])));
                 } elseif ($k === 'JF_PALETTE') {
                     $p = (string) Tools::getValue($k);
-                    Configuration::updateValue($k, isset(self::palettes()[$p]) || $p === 'tema' ? $p : 'ambar');
+                    Configuration::updateValue($k, in_array($p, self::paletteKeys(), true) ? $p : 'ambar');
+                } elseif (in_array($k, self::CUSTOM_COLORS, true)) {
+                    $c = trim((string) Tools::getValue($k));
+                    Configuration::updateValue($k, self::isHex($c) ? strtolower($c) : $v);
                 } elseif ($k === 'JF_BELOW') {
                     Configuration::updateValue($k, Tools::getValue($k) === 'sections' ? 'sections' : 'tabs');
                 } elseif (in_array($k, ['JF_HL_CHIPS', 'JF_HL_MAX', 'JF_FIN_MONTHS', 'JF_DESC_HEIGHT'], true)) {
@@ -461,18 +529,6 @@ class Josrafichaproducto extends Module
         }
 
         return $out . $this->renderForm() . $this->renderThemeForm();
-    }
-
-    protected function ccfStatusText()
-    {
-        $txt = $this->l('CaixaBank no tiene horario fijo: a ratos (noches, fines de semana) su servicio no responde. Activado, en cuanto se detecta se ocultan la pestaña, el «desde X €/mes» y el simulador del módulo de CaixaBank, y no se le pregunta nada; cada 15 minutos se prueba si ha vuelto. También lo usa Josra Checkout para ocultar el pago con CaixaBank. Desactivado, sale siempre (con las últimas tarifas guardadas si no responde).');
-        if (JosraCcfStatus::isDown()) {
-            $txt .= ' ' . sprintf($this->l('Ahora: NO operativo desde el %s.'), date('d/m/Y H:i', JosraCcfStatus::downSince()));
-        } else {
-            $txt .= ' ' . $this->l('Ahora: operativo.');
-        }
-
-        return $txt;
     }
 
     protected function featureOptions()
@@ -538,19 +594,16 @@ class Josrafichaproducto extends Module
             'submit' => ['title' => $this->l('Guardar'), 'name' => 'submitJosraFicha'],
         ]];
         $finInputs = [
-            $this->sw('JF_FIN', $this->l('Simulador de financiación'), $this->l('Agrupa en una tarjeta con pestañas los simuladores de los módulos de financiación que tengas.')),
+            $this->sw('JF_FIN', $this->l('Simulador de financiación'), $this->l('Agrupa en una tarjeta con pestañas los simuladores de los módulos de financiación que tengas. Si la tienda no tiene ninguno (o ninguno ofrece financiación para ese producto) no sale nada.')),
             $this->sw('JF_FIN_CCF', $this->l('Pestaña Financiación CaixaBank'), $ccfInstalled
                 ? $this->l('Usa las tarifas reales de tu cuenta (módulo caixabankconsumerfinance): el cliente elige los meses y ve cuota, TIN/TAE y total.')
                 : $this->l('El módulo caixabankconsumerfinance no está instalado.')),
-            $this->sw('JF_FIN_CCF_AUTOHIDE', $this->l('Ocultar CaixaBank cuando no esté operativo'), $ccfInstalled
-                ? $this->ccfStatusText()
-                : $this->l('El módulo caixabankconsumerfinance no está instalado: esta opción no hace nada.')),
             $this->sw('JF_FIN_APLAZAME', $this->l('Pestaña Aplazame'), $aplInstalled
                 ? $this->l('Muestra dentro de la pestaña el simulador del propio módulo de Aplazame.')
                 : $this->l('El módulo aplazame no está instalado.')),
             ['type' => 'text', 'label' => $this->l('Meses elegidos al entrar'), 'name' => 'JF_FIN_MONTHS', 'class' => 'fixed-width-sm', 'suffix' => $this->l('meses'),
                 'desc' => $this->l('Si la entidad no ofrece ese plazo se elige el más cercano.')],
-            $this->sw('JF_FIN_PAYPAL', $this->l('Pestaña PayPal (paga en 3 plazos)'), $this->l('Mueve aquí el mensaje de PayPal "Paga en 3 plazos" y muestra los 3 pagos en grande. Solo sale si PayPal lo ofrece para ese importe.')),
+            $this->sw('JF_FIN_PAYPAL', $this->l('Pestaña PayPal (paga en 3 plazos)'), $this->l('Si tu módulo de PayPal (josrapaypal o el oficial) pinta en la ficha el mensaje "Paga en 3 plazos", se mueve aquí y se ven los 3 pagos en grande. Si no lo pinta, la pestaña no sale.')),
             $this->sw('JF_FIN_FROM', $this->l('"o desde X €/mes" bajo el precio'), $this->l('La cuota más baja de CaixaBank, debajo del precio.')),
         ];
         $forms[] = ['form' => [
@@ -566,9 +619,16 @@ class Josrafichaproducto extends Module
                         ['id' => 'ambar', 'name' => $this->l('Ámbar MTR (botones ámbar, precios en rojo)')],
                         ['id' => 'azul', 'name' => $this->l('Azul (botones y precios azules)')],
                         ['id' => 'rojo', 'name' => $this->l('Rojo carrera')],
+                        ['id' => 'custom', 'name' => $this->l('Personalizados (los colores de abajo)')],
+                        ['id' => 'auto', 'name' => $this->l('Los del tema de la tienda (botón de comprar y precio)')],
                         ['id' => 'tema', 'name' => $this->l('Los del tema hijo (ficha.css)')],
                     ], 'id' => 'id', 'name' => 'name'],
-                    'desc' => $this->l('Ponla igual que la paleta que importes en el editor de Warehouse.')],
+                    'desc' => $this->l('«Los del tema de la tienda» copia en la ficha el color del botón de comprar, del precio y del texto tal como los tengas en el editor de Warehouse (o en el tema que uses), y se adapta solo si los cambias allí.')],
+                ['type' => 'color', 'label' => $this->l('Personalizado: color principal'), 'name' => 'JF_C_ACCENT', 'size' => 20,
+                    'desc' => $this->l('Botones, opción elegida, pestañas y etiquetas. Los tonos suaves y oscuros se calculan solos. Solo se usan con «Personalizados».')],
+                ['type' => 'color', 'label' => $this->l('Personalizado: precio'), 'name' => 'JF_C_PRICE', 'size' => 20],
+                ['type' => 'color', 'label' => $this->l('Personalizado: texto'), 'name' => 'JF_C_INK', 'size' => 20],
+                ['type' => 'color', 'label' => $this->l('Personalizado: bordes'), 'name' => 'JF_C_LINE', 'size' => 20],
                 ['type' => 'select', 'label' => $this->l('Parte de abajo'), 'name' => 'JF_BELOW',
                     'options' => ['query' => [
                         ['id' => 'tabs', 'name' => $this->l('En pestañas (Ficha técnica, Descripción, Descargas, Marca...)')],

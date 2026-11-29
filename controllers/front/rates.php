@@ -5,10 +5,8 @@
  * Pide a CaixaBank (con las credenciales y el código de comercio del módulo caixabankconsumerfinance)
  * todas las tarifas para el importe del producto y las devuelve por número de meses.
  * Las respuestas se guardan 3 horas por importe para no llamar a la entidad en cada visita.
- * Si CaixaBank no responde (no tiene horario fijo: noches, fines de semana...):
- * - con «Ocultar CaixaBank cuando no esté operativo» se marca como no operativo (JosraCcfStatus), no se le vuelve
- *   a preguntar hasta dentro de 15 minutos y la ficha oculta la pestaña;
- * - sin esa opción se usan las últimas tarifas guardadas para ese importe (hasta 7 días y mientras sigan vigentes).
+ * Si CaixaBank no responde (no tiene horario fijo: noches, fines de semana...) se usan las últimas tarifas
+ * guardadas para ese importe (hasta 7 días y mientras sigan vigentes), así la pestaña no aparece y desaparece.
  *
  * @author    Josra
  * @copyright Josra
@@ -28,7 +26,7 @@ class JosrafichaproductoRatesModuleFrontController extends ModuleFrontController
         $idProduct = (int) Tools::getValue('id_product');
         $idAttr = (int) Tools::getValue('id_product_attribute');
         $qty = max(1, (int) Tools::getValue('qty', 1));
-        $out = ['rates' => [], 'amount' => 0, 'down' => false];
+        $out = ['rates' => [], 'amount' => 0];
 
         if ($idProduct && Module::isEnabled('caixabankconsumerfinance') && Configuration::get('CCF_STORE_CODE')) {
             $product = new Product($idProduct, false, (int) $this->context->language->id);
@@ -37,7 +35,6 @@ class JosrafichaproductoRatesModuleFrontController extends ModuleFrontController
                 $out['amount'] = $amount;
                 if ($amount > 0) {
                     $out['rates'] = $this->rates($amount);
-                    $out['down'] = $this->autoHide() && JosraCcfStatus::isDown();
                 }
             }
         }
@@ -48,17 +45,8 @@ class JosrafichaproductoRatesModuleFrontController extends ModuleFrontController
         exit;
     }
 
-    protected function autoHide()
-    {
-        return (bool) Configuration::get('JF_FIN_CCF_AUTOHIDE');
-    }
-
     protected function rates($amount)
     {
-        if ($this->autoHide()) {
-            return $this->ratesAutoHide($amount);
-        }
-
         // fuera de var/cache: al vaciar la caché de PrestaShop no se pierden (se necesitan de noche)
         $file = $this->cacheFile($amount);
         $cached = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
@@ -75,41 +63,6 @@ class JosrafichaproductoRatesModuleFrontController extends ModuleFrontController
         // sin respuesta de CaixaBank: las últimas guardadas, si no son viejas ni han caducado
         if ($cached && filemtime($file) > time() - self::STALE_TTL && $this->stillValid($cached)) {
             return $cached;
-        }
-
-        return [];
-    }
-
-    /** Con la opción de ocultar: si CaixaBank no está operativo no se le pregunta ni se usan tarifas viejas */
-    protected function ratesAutoHide($amount)
-    {
-        if (JosraCcfStatus::isDown()) {
-            if (!JosraCcfStatus::probeDue()) {
-                return [];
-            }
-            JosraCcfStatus::claimProbe();
-        } else {
-            $file = $this->cacheFile($amount);
-            if (is_file($file) && filemtime($file) > time() - self::TTL) {
-                $cached = json_decode((string) file_get_contents($file), true);
-                if (is_array($cached) && $cached) {
-                    return $cached;
-                }
-            }
-        }
-        $res = JosraCcfStatus::rateList($amount);
-        if ($res['state'] === 'ok') {
-            JosraCcfStatus::markUp();
-            $rates = $this->parseRates($res['list'], $amount);
-            if ($rates) {
-                JosraCcfStatus::learnMin($amount);
-                @file_put_contents($this->cacheFile($amount), json_encode($rates));
-            }
-
-            return $rates;
-        }
-        if ($res['state'] === 'down' || ($res['state'] === 'error' && JosraCcfStatus::failureMeansDown($amount))) {
-            JosraCcfStatus::markDown($res['why']);
         }
 
         return [];

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — 2026-11-29
+- «Ver descripción completa» y las estrellas de opiniones ya no cambian el precio ni dejan de bajar: antes, si el cliente había elegido otra combinación, al pulsarlos la ficha volvía a la combinación inicial. Ahora bajan, abren la pestaña y despliegan la descripción si está plegada.
+- Colores nuevos: «Personalizados» (eliges color principal, precio, texto y bordes; los tonos suaves se calculan solos) y «Los del tema de la tienda» (copia el color del botón de comprar y del precio que tengas en Warehouse u otro tema).
+- Cada grupo de combinaciones (Talla, Color…) va en su propia caja, bien separado, con el título más grande y marcado.
+- Quitado «Ocultar CaixaBank cuando no esté operativo»: hacía que la pestaña apareciera y desapareciera. Ahora CaixaBank sale siempre que el módulo esté activo; si no responde, se usan las últimas tarifas guardadas.
+- Si la tienda no tiene ningún módulo de financiación (o ninguno ofrece financiación para ese producto) no sale nada.
+
 ## 1.3.1 — 2026-11-17
 - Los enlaces que abren una pestaña de la parte de abajo («Ver descripción completa», las estrellas de opiniones bajo el precio) ya no dejan la pestaña tapada por el menú fijo de Warehouse.
 
