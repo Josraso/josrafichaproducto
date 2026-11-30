@@ -64,7 +64,8 @@
                 {/block}
             </div>
             {* Media de opiniones en pequeño (gsnippetsreviews en "Usar modo widget"); enlaza a la pestaña de opiniones *}
-            {widget name='gsnippetsreviews' hook='spr_product_review_average'}
+            {* solo si el módulo de opiniones está activo (lo dice josrafichaproducto): sin él, PrestaShop da un aviso *}
+            {if !empty($jf_conf.spr)}{widget name='gsnippetsreviews' hook='spr_product_review_average'}{/if}
             <div class="jf-from" hidden></div>
 
             {block name='product_variants'}

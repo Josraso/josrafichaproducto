@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.2 — 2026-11-30
+- En tiendas sin el módulo de opiniones (gsnippetsreviews) ya no sale el aviso «cannot be used as a widget» en la ficha. Trae el tema hijo 1.3.4, que se pone al día solo al abrir la configuración.
+
 ## 1.5.1 — 2026-11-30
 - Trae el tema hijo 1.3.3, sin la carpeta de correos.
 

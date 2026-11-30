@@ -34,7 +34,7 @@ class Josrafichaproducto extends Module
     {
         $this->name = 'josrafichaproducto';
         $this->tab = 'front_office_features';
-        $this->version = '1.5.1';
+        $this->version = '1.5.2';
         $this->author = 'Josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '1.7.1.0', 'max' => _PS_VERSION_];
@@ -269,6 +269,8 @@ class Josrafichaproducto extends Module
         }
         $this->context->smarty->assign('jf_conf', [
             'below' => Configuration::get('JF_BELOW') === 'sections' ? 'sections' : 'tabs',
+            // el tema hijo solo pinta el widget de opiniones si el módulo está activo
+            'spr' => (bool) Module::isEnabled('gsnippetsreviews'),
         ]);
         $controller->registerStylesheet('module-josrafichaproducto', 'modules/' . $this->name . '/views/css/front.css', ['media' => 'all', 'priority' => 900]);
         $controller->registerJavascript('module-josrafichaproducto', 'modules/' . $this->name . '/views/js/front.js', ['position' => 'bottom', 'priority' => 900]);

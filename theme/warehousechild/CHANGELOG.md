@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.4 — 2026-11-30
+- En tiendas sin el módulo de opiniones (Shop product reviews / gsnippetsreviews) ya no sale el aviso «Module gsnippetsreviews cannot be used as a widget» en la ficha.
+
 ## 1.3.3 — 2026-11-30
 - Quitada la carpeta de correos, que se había colado con los de una tienda concreta. El tema hijo ya no trae correos: cada tienda usa los suyos de Warehouse.
 
