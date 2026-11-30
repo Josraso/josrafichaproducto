@@ -1,5 +1,9 @@
 Josra Ficha de producto - cambios
 
+1.4.1
+- «Ver descripción completa» con la parte de abajo de Warehouse (sin las pestañas del tema hijo): abre su
+  pestaña Descripción (#description) y baja. Igual para ficha técnica y opiniones si existen.
+
 1.4.0
 - «Ver descripción completa» y las estrellas bajo el precio ya no cambian la dirección (#): PrestaShop, al cambiar
   el # tras elegir otra combinación, volvía a la combinación inicial y cambiaba el precio. Ahora los gestiona el

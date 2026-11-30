@@ -404,10 +404,45 @@
      Van sin cambiar la dirección (#): si el cliente ya ha elegido otra combinación, un cambio de # hace que
      PrestaShop crea que ha pulsado «atrás», vuelva a la combinación inicial y cambie el precio. */
 
+  /* si la parte de abajo es la de Warehouse (pestañas o acordeón propios) y no la del tema hijo,
+     se va a su bloque equivalente */
+  var THEME_TARGETS = {
+    'jf-descripcion': ['description', 'product-description', 'collapseDescription'],
+    'jf-ficha': ['product-details-tab', 'product-details', 'collapseDetails'],
+    'jf-opiniones': ['product-reviews', 'gsr-review-list', 'reviews', 'productcomments'],
+    'jf-adjuntos': ['product-attachments'],
+    'jf-marca': ['product-manufacturer']
+  };
+
+  function goToTheme(id) {
+    var list = THEME_TARGETS[id] || [];
+    for (var i = 0; i < list.length; i++) {
+      var el = document.getElementById(list[i]);
+      if (!el) { continue; }
+      var sel = '[href="#' + list[i] + '"], [data-target="#' + list[i] + '"], [data-bs-target="#' + list[i] + '"]';
+      var toggle = $(sel);
+      var shown = el.classList.contains('active') || el.classList.contains('show') || el.classList.contains('in');
+      if (toggle && !shown) {
+        // pestaña o acordeón de Bootstrap: se abre con su propio enlace (sin cambiar la dirección)
+        if (window.jQuery && jQuery.fn && jQuery.fn.tab && toggle.getAttribute('data-toggle') === 'tab') {
+          jQuery(toggle).tab('show');
+        } else if (window.jQuery && jQuery.fn && jQuery.fn.collapse && /collapse/.test(toggle.getAttribute('data-toggle') || toggle.getAttribute('data-bs-toggle') || '')) {
+          jQuery(el).collapse('show');
+        } else {
+          toggle.click();
+        }
+      }
+      var box = el.closest('.product-tabs, .tabs, .accordion, [id$="-accordion"]') || el;
+      setTimeout(function () { scrollToBox(box); }, 50);
+      return true;
+    }
+    return false;
+  }
+
   function goTo(id) {
     var target = id ? document.getElementById(id) : null;
     var tabBtn = id ? $('[data-jf-tabbtn="' + id + '"]') : null;
-    if (!target && !tabBtn) { return false; }
+    if (!target && !tabBtn) { return goToTheme(id); }
     var box = target;
     if (tabBtn) {
       tabBtn.click();

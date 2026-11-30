@@ -2,7 +2,7 @@
 <module>
     <name>josrafichaproducto</name>
     <displayName><![CDATA[Josra Ficha de producto]]></displayName>
-    <version><![CDATA[1.4.0]]></version>
+    <version><![CDATA[1.4.1]]></version>
     <description><![CDATA[Variantes en tarjetas con precio y stock, destacados, medidas, simulador de financiaci&oacute;n, men&uacute; de secciones y barra fija de compra.]]></description>
     <author><![CDATA[Josra]]></author>
     <tab><![CDATA[front_office_features]]></tab>

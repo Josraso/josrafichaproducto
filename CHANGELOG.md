@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1 — 2026-11-30
+- «Ver descripción completa» también funciona cuando la parte de abajo de la ficha es la de Warehouse (sus pestañas Descripción / Detalles), como en pepechuleton: abre la pestaña Descripción y baja hasta ella.
+
 ## 1.4.0 — 2026-11-29
 - «Ver descripción completa» y las estrellas de opiniones ya no cambian el precio ni dejan de bajar: antes, si el cliente había elegido otra combinación, al pulsarlos la ficha volvía a la combinación inicial. Ahora bajan, abren la pestaña y despliegan la descripción si está plegada.
 - Colores nuevos: «Personalizados» (eliges color principal, precio, texto y bordes; los tonos suaves se calculan solos) y «Los del tema de la tienda» (copia el color del botón de comprar y del precio que tengas en Warehouse u otro tema).
