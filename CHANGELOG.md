@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — 2026-11-30
+- Se actualiza desde la propia tienda: aviso de versión nueva y botón «Actualizar ahora» en la configuración (y en Módulos > Actualizaciones en PrestaShop 8.1 o superior).
+- El tema hijo warehousechild viene dentro del módulo: botón «Instalar tema hijo», enlace para descargarlo en .zip y, cuando se actualiza el módulo, el tema hijo de la tienda se pone al día solo. Nunca se activa solo ni se borra nada de la tienda (los correos propios de cada tienda se quedan como estén).
+- Explicación arriba en la configuración: el módulo solo funciona con Warehouse y su tema hijo, y qué tiene que hacer quien lo instale. Si la tienda no tiene Warehouse, lo dice y no instala nada.
+- Si en el editor de Warehouse las pestañas de la ficha no están en el pie, lo avisa (abajo se verán las pestañas de Warehouse en lugar de las del tema hijo).
+
 ## 1.4.1 — 2026-11-30
 - «Ver descripción completa» también funciona cuando la parte de abajo de la ficha es la de Warehouse (sus pestañas Descripción / Detalles), como en pepechuleton: abre la pestaña Descripción y baja hasta ella.
 

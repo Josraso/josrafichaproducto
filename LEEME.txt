@@ -1,5 +1,12 @@
 Josra Ficha de producto - cambios
 
+1.5.0
+- Actualizaciones desde el servidor de josra (clase JosrafichaproductoUpdater).
+- El tema hijo viaja en theme/warehousechild (sin la carpeta mails: cada tienda conserva los suyos en Warehouse o
+  en su hijo). Botón para instalarlo, enlace de descarga en .zip y puesta al día automática al abrir la
+  configuración o al actualizar (solo si la tienda ya tiene el hijo y tiene Warehouse; solo añade y sustituye).
+- Bloque «Antes de empezar» arriba en la configuración con lo que necesita y el estado de la tienda.
+
 1.4.1
 - «Ver descripción completa» con la parte de abajo de Warehouse (sin las pestañas del tema hijo): abre su
   pestaña Descripción (#description) y baja. Igual para ficha técnica y opiniones si existen.

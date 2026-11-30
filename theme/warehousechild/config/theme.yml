@@ -1,0 +1,25 @@
+# Tema hijo de Warehouse - ficha de producto nueva (Josra)
+# IMPORTANTE: actívalo desde el módulo "Josra Ficha de producto" (botón "Activar tema hijo"),
+# no desde Diseño > Tema y logotipo: activarlo allí vuelve a colocar los módulos y los tamaños
+# de imagen como vienen de fábrica en Warehouse.
+parent: warehouse
+name: warehousechild
+display_name: Warehouse (ficha Josra)
+version: 1.3.2
+author:
+  name: "Josra"
+
+assets:
+  use_parent_assets: true
+  css:
+    product:
+      - id: jf-child-ficha
+        path: /assets/css/ficha.css
+        media: all
+        priority: 950
+  js:
+    product:
+      - id: jf-child-ficha
+        path: /assets/js/ficha.js
+        priority: 950
+        position: bottom

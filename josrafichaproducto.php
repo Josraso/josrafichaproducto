@@ -13,6 +13,7 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once dirname(__FILE__) . '/classes/JosrafichaproductoUpdater.php';
 require_once dirname(__FILE__) . '/classes/JfVariants.php';
 require_once dirname(__FILE__) . '/classes/JfThemeSwitch.php';
 
@@ -33,7 +34,7 @@ class Josrafichaproducto extends Module
     {
         $this->name = 'josrafichaproducto';
         $this->tab = 'front_office_features';
-        $this->version = '1.4.1';
+        $this->version = '1.5.0';
         $this->author = 'Josra';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '1.7.1.0', 'max' => _PS_VERSION_];
@@ -82,7 +83,8 @@ class Josrafichaproducto extends Module
 
     public function install()
     {
-        if (!parent::install() || !$this->registerHook('actionFrontControllerSetMedia') || !$this->registerHook('displayHeader')) {
+        if (!parent::install() || !$this->registerHook('actionFrontControllerSetMedia') || !$this->registerHook('displayHeader')
+            || !$this->getUpdater()->registerHooks()) {
             return false;
         }
         foreach (array_keys(self::THEME_HOOKS) as $hook) {
@@ -102,11 +104,32 @@ class Josrafichaproducto extends Module
 
     public function uninstall()
     {
+        $this->getUpdater()->notifyUninstall();
         foreach (array_keys(self::defaults()) as $k) {
             Configuration::deleteByName($k);
         }
+        foreach (['_UPD_TS', '_UPD_INFO', '_UPD_SU', '_UPD_LT'] as $k) {
+            Configuration::deleteByName('JOSRAFICHAPRODUCTO' . $k);
+        }
 
         return parent::uninstall();
+    }
+
+    public function getUpdater()
+    {
+        return new JosrafichaproductoUpdater($this);
+    }
+
+    /** Aviso al servidor de actualizaciones (solo en el back-office) */
+    public function hookActionAdminControllerSetMedia($params)
+    {
+        $this->getUpdater()->maybePing();
+    }
+
+    /** PS 8.1+: la versión nueva aparece en Gestor de módulos > Actualizaciones */
+    public function hookActionListModules($params)
+    {
+        return $this->getUpdater()->getNativeModuleList();
     }
 
     /** Crea el hook con título legible (en Diseño > Posiciones se ve bien) */
@@ -497,7 +520,26 @@ class Josrafichaproducto extends Module
 
     public function getContent()
     {
-        $out = '';
+        $updater = $this->getUpdater();
+        $out = $updater->processRequest();
+        if (Tools::getValue('jf_child_zip')) {
+            $res = JfThemeSwitch::sendZip();
+            $out .= $this->displayError($res);
+        }
+        if (Tools::isSubmit('submitJfChildInstall')) {
+            $res = JfThemeSwitch::installChild();
+            $out .= $res === true
+                ? $this->displayConfirmation(sprintf($this->l('Tema hijo %s copiado en /themes/warehousechild. Ahora puedes activarlo con el botón «Activar tema hijo».'), JfThemeSwitch::bundledVersion()))
+                : $this->displayError($res);
+        } else {
+            // el tema hijo de la tienda se pone al día solo con el que trae el módulo (sin activar ni borrar nada)
+            $res = JfThemeSwitch::autoUpdate();
+            if ($res !== null) {
+                $out .= preg_match('/^[0-9.]+$/', $res)
+                    ? $this->displayConfirmation(sprintf($this->l('Tema hijo actualizado a la versión %s.'), $res))
+                    : $this->displayError($res);
+            }
+        }
         if (Tools::isSubmit('submitJosraFicha')) {
             foreach (self::defaults() as $k => $v) {
                 if (in_array($k, ['JF_HL_FEATURES', 'JF_DIM_FEATURES'], true)) {
@@ -528,7 +570,11 @@ class Josrafichaproducto extends Module
                 : $this->displayError($res);
         }
 
-        return $out . $this->renderForm() . $this->renderThemeForm();
+        $info = $updater->getInfo();
+        $panel = $updater->renderPanel();
+        $forms = $this->renderThemeForm() . $this->renderForm();
+
+        return !empty($info['update_available']) ? $out . $panel . $forms : $out . $forms . $panel;
     }
 
     protected function featureOptions()
@@ -656,29 +702,74 @@ class Josrafichaproducto extends Module
         return $h->generateForm($forms);
     }
 
+    /** URL completa de la configuración (en PS 8/9 una relativa da 404) */
+    protected function configUrl()
+    {
+        $adminDir = defined('_PS_ADMIN_DIR_') ? basename(_PS_ADMIN_DIR_) . '/' : '';
+
+        return Tools::getShopDomainSsl(true) . __PS_BASE_URI__ . $adminDir . 'index.php?controller=AdminModules&configure=' . $this->name
+            . '&token=' . Tools::getAdminTokenLite('AdminModules');
+    }
+
+    /** Bloque de arriba: para qué sirve, qué necesita (Warehouse + tema hijo) y en qué estado está esta tienda */
     protected function renderThemeForm()
     {
         $st = array_map(function ($v) {
             return is_string($v) ? htmlspecialchars($v, ENT_QUOTES, 'UTF-8') : $v;
         }, JfThemeSwitch::status());
-        if (!$st['child_exists']) {
-            $text = $this->l('No está subido el tema hijo: copia la carpeta warehousechild en /themes/ para poder activarlo desde aquí.');
-        } elseif ($st['active'] === $st['child']) {
-            $text = sprintf($this->l('Activo: %s (hijo de %s).'), $st['child'], $st['parent']);
+        $bundled = JfThemeSwitch::bundledVersion();
+        $installed = JfThemeSwitch::installedVersion();
+        $hasParent = JfThemeSwitch::parentInstalled();
+        $placement = JfThemeSwitch::tabsPlacement();
+        $e = function ($t) {
+            return htmlspecialchars($t, ENT_QUOTES, 'UTF-8');
+        };
+
+        $intro = '<p>' . $e($this->l('Este módulo cambia la ficha de producto: variantes en tarjetas con precio y stock, destacados, medidas, simulador de financiación, descripción plegada, menú de secciones y barra fija de compra.')) . '</p>'
+            . '<p><strong>' . $e($this->l('Solo funciona con el tema Warehouse y su tema hijo «warehousechild»')) . '</strong> '
+            . $e($this->l('(el tema hijo va dentro de este módulo). Es el tema hijo el que pinta los bloques del módulo: con otro tema o sin el hijo activo, el módulo no muestra nada en la tienda.')) . '</p>'
+            . '<ol style="margin:0 0 10px 18px;padding:0">'
+            . '<li>' . $e($this->l('Pulsa «Instalar tema hijo» (lo copia en /themes/warehousechild; no borra nada).')) . '</li>'
+            . '<li>' . $e($this->l('Pulsa «Activar tema hijo». No lo actives desde Diseño > Tema y logotipo: allí PrestaShop recoloca los módulos y rehace los tamaños de imagen.')) . '</li>'
+            . '<li>' . $e($this->l('Ajusta abajo lo que quieras ver en la ficha.')) . '</li>'
+            . '</ol>'
+            . '<p>' . $e($this->l('Cuando el módulo se actualiza, el tema hijo de la tienda se pone al día solo al abrir esta configuración.')) . '</p>';
+
+        if (!$hasParent) {
+            $state = '<div class="alert alert-danger">' . $e($this->l('Esta tienda no tiene el tema Warehouse (/themes/warehouse). El módulo no puede funcionar aquí: necesita Warehouse y su tema hijo.')) . '</div>';
         } else {
-            $text = sprintf($this->l('Activo: %s. Puedes activar el tema hijo %s sin que PrestaShop vuelva a colocar los módulos, los tamaños de imagen ni la configuración del tema como vienen de fábrica (lo que pasaría activándolo desde Diseño > Tema y logotipo).'), $st['active'], $st['child']);
+            $rows = [];
+            $rows[] = sprintf($this->l('Tema activo: %s.'), '<strong>' . $st['active'] . '</strong>');
+            $rows[] = $installed !== ''
+                ? sprintf($this->l('Tema hijo en la tienda: versión %s (el módulo trae la %s).'), $e($installed), $e($bundled))
+                : $e($this->l('El tema hijo no está instalado en esta tienda.'));
+            $state = '<ul style="margin:0 0 10px 18px;padding:0"><li>' . implode('</li><li>', $rows) . '</li></ul>';
+            if ($st['active'] === $st['child'] && $placement !== '' && $placement !== 'footer') {
+                $state .= '<div class="alert alert-info">' . $e($this->l('En el editor de Warehouse las pestañas de la ficha no están en el pie de página, así que abajo se ven las pestañas de Warehouse y no las del tema hijo (con su descripción plegada y «Lo más destacado»). Todo lo demás funciona igual, también «Ver descripción completa». Para ver las del tema hijo: editor de Warehouse > Producto > posición de las pestañas en el pie.')) . '</div>';
+            } elseif ($st['active'] !== $st['child'] && $st['active'] !== $st['parent']) {
+                $state .= '<div class="alert alert-warning">' . sprintf($e($this->l('El tema activo (%s) no es Warehouse: el módulo no muestra nada en la tienda.')), $st['active']) . '</div>';
+            }
         }
+
         $buttons = [];
+        if ($hasParent && $bundled !== '' && ($installed === '' || version_compare($bundled, $installed, '>'))) {
+            $buttons[] = ['type' => 'submit', 'name' => 'submitJfChildInstall', 'title' => $installed === '' ? $this->l('Instalar tema hijo') : $this->l('Actualizar tema hijo'), 'icon' => 'process-icon-download', 'class' => 'btn btn-default pull-right'];
+        }
         if ($st['child_exists'] && $st['active'] !== $st['child'] && $st['active'] === $st['parent']) {
             $buttons[] = ['type' => 'submit', 'name' => 'submitJfThemeChild', 'title' => $this->l('Activar tema hijo'), 'icon' => 'process-icon-ok', 'class' => 'btn btn-default pull-right'];
         }
         if ($st['active'] === $st['child']) {
             $buttons[] = ['type' => 'submit', 'name' => 'submitJfThemeParent', 'title' => $this->l('Volver a Warehouse'), 'icon' => 'process-icon-back', 'class' => 'btn btn-default pull-right'];
         }
+        $download = $bundled !== ''
+            ? '<p><a class="btn btn-link" style="padding-left:0" href="' . $e($this->configUrl() . '&jf_child_zip=1') . '"><i class="icon-download"></i> '
+                . sprintf($e($this->l('Descargar el tema hijo (warehousechild %s, .zip)')), $e($bundled)) . '</a></p>'
+            : '';
+
         $form = ['form' => [
-            'legend' => ['title' => $this->l('Tema hijo'), 'icon' => 'icon-picture'],
-            'input' => [['type' => 'html', 'label' => $this->l('Estado'), 'name' => 'jf_theme_status',
-                'html_content' => '<p class="form-control-static">' . $text . '</p>']],
+            'legend' => ['title' => $this->l('Antes de empezar: Warehouse y tema hijo'), 'icon' => 'icon-info-circle'],
+            'input' => [['type' => 'html', 'label' => '', 'name' => 'jf_theme_status',
+                'html_content' => '<div class="form-control-static">' . $intro . $state . $download . '</div>']],
             'buttons' => $buttons,
         ]];
         $h = $this->helper('submitJfTheme');
@@ -698,7 +789,8 @@ class Josrafichaproducto extends Module
         $h->default_form_language = (int) $this->context->language->id;
         $h->allow_employee_form_lang = (int) Configuration::get('PS_BO_ALLOW_EMPLOYEE_FORM_LANG');
         $h->token = Tools::getAdminTokenLite('AdminModules');
-        $h->currentIndex = $this->context->link->getAdminLink('AdminModules', false) . '&configure=' . $this->name . '&tab_module=' . $this->tab . '&module_name=' . $this->name;
+        $adminDir = defined('_PS_ADMIN_DIR_') ? basename(_PS_ADMIN_DIR_) . '/' : '';
+        $h->currentIndex = Tools::getShopDomainSsl(true) . __PS_BASE_URI__ . $adminDir . 'index.php?controller=AdminModules&configure=' . $this->name . '&tab_module=' . $this->tab . '&module_name=' . $this->name;
         $h->submit_action = $submit;
 
         return $h;

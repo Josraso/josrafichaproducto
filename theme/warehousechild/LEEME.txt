@@ -1,0 +1,96 @@
+FICHA DE PRODUCTO NUEVA - Warehouse (PrestaShop 9.x)
+====================================================
+
+Son dos piezas:
+  - josrafichaproducto.zip -> módulo "Josra Ficha de producto": tarjetas de variantes con precio y
+    stock, destacados, medidas, simulador de financiación, menú de secciones y barra fija.
+  - warehousechild.zip     -> tema hijo de Warehouse: maqueta de la ficha y su CSS. Lo demás sigue
+    siendo Warehouse (y le siguen llegando sus actualizaciones).
+
+0) COPIA DE SEGURIDAD
+   Base de datos y carpeta /themes/warehouse antes de nada.
+
+1) SUBIR EL TEMA HIJO (NO lo actives desde Diseño > Tema y logotipo)
+   Descomprime warehousechild.zip y sube la carpeta "warehousechild" a /themes/ por FTP o con el
+   administrador de archivos de Plesk, para que quede /themes/warehousechild/config/theme.yml.
+   La carpeta /themes/warehousechild/assets/cache/ tiene que poder escribirla PHP (permisos como
+   los de /themes/warehouse/assets/cache/). Si tienes activado "Combinar CSS/JS" la necesita.
+
+   ¿Por qué no se activa desde Diseño > Tema y logotipo? Al activar un tema ahí, PrestaShop vuelve
+   a aplicar el theme.yml: quita los módulos de los hooks que trae Warehouse y los coloca como de
+   fábrica, borra y vuelve a crear los tamaños de imagen y aplica la configuración del tema. El
+   hijo hereda todo eso del padre, así que activarlo ahí deshace tu trabajo de posiciones.
+
+2) INSTALAR EL MÓDULO
+   Módulos > Subir un módulo > josrafichaproducto.zip > Configurar.
+
+3) ACTIVAR EL TEMA HIJO DESDE EL MÓDULO
+   En la configuración del módulo, abajo, bloque "Tema hijo" > botón "Activar tema hijo".
+   Solo cambia el tema de la tienda y copia al hijo la configuración guardada de Warehouse
+   (disposiciones de página incluidas). No toca posiciones de módulos ni tamaños de imagen.
+   Para volver atrás: mismo bloque > "Volver a Warehouse".
+   Con multitienda se hace para la tienda que tengas seleccionada arriba.
+
+ACTUALIZAR DESDE LA 1.0.0
+   Módulo: súbelo encima (Módulos > Subir un módulo) y PrestaShop lo actualiza a la 1.1.0 sin perder
+   la configuración. Tema hijo: sustituye la carpeta /themes/warehousechild por la nueva (no hace
+   falta volver a activarlo). Después, vacía la caché.
+
+4) CONFIGURAR EL MÓDULO
+   - Destacados y medidas: elige qué características son "destacadas" (Ctrl + clic para varias),
+     por ejemplo Motor, Chasis, Frenos, Tijas, Cadena; y cuáles van "en grande" como medidas
+     (altura asiento, altura manillar, entre ejes). Salen de las características de cada producto:
+     si un producto no tiene alguna, no se muestra. Si no eliges ninguna, se usan las del propio
+     producto (opción "Si no eliges ninguna, usar las del producto").
+     Cada destacado muestra el valor en grande y el nombre debajo (p. ej. "Aluminio V3 2023" / Chasis).
+   - Variantes: tarjetas con la opción elegida marcada, diferencia de precio y precio final, y las
+     sin stock tachadas con "Sin stock".
+   - Financiación: pestaña CaixaBank (usa las tarifas reales de tu cuenta del módulo
+     caixabankconsumerfinance) y pestaña Aplazame (mete dentro el simulador del propio Aplazame).
+     Si la entidad solo da un plazo (por ejemplo 12 meses) no salen botones de meses, solo la cuota.
+   - Financiación: también pestaña "PayPal en 3 plazos" (mensaje del módulo josrapaypal con los 3
+     pagos en grande). PayPal solo lo ofrece entre 30 y 2.000 €.
+   - Navegación: "Parte de abajo" en pestañas (Descripción, Ficha técnica, Descargas, Marca y las
+     pestañas de otros módulos) o en línea con menú de secciones; barra fija en móvil y descripción
+     plegada (altura visible).
+
+5) VACIAR CACHÉ
+   Parámetros avanzados > Rendimiento > Borrar caché. Mira una ficha con combinaciones, en
+   ordenador y en el móvil.
+
+Colores: /themes/warehousechild/assets/css/ficha.css, al principio (variables --jf-accent...).
+El bloque de entrega es el del módulo "Fecha de entrega"; los iconos de "Security policy..." son
+del módulo Reassurance (displayReassurance): si no los quieres, desengánchalo de ese hook.
+
+Si algo va mal: módulo > "Volver a Warehouse" y la tienda queda como estaba. Si no puedes entrar
+al panel: en la tabla ps_shop pon theme_name = warehouse y borra /var/cache/prod.
+
+ACTUALIZAR A LA 1.2.1
+   Sustituye la carpeta /themes/warehousechild por la nueva y vacía la caché (no hace falta volver a
+   activarlo). Novedad: el logo ya no da avisos «Undefined array key width/height» cuando PrestaShop no
+   puede medir el archivo del logo.
+
+ACTUALIZAR A LA 1.3.0 (opiniones con «Shop product reviews» / gsnippetsreviews)
+   Sustituye la carpeta /themes/warehousechild por la nueva y vacía la caché. Actualiza también el módulo
+   Josra Ficha de producto a la 1.3.1 (corrige la bajada a las pestañas con el menú fijo).
+   En la configuración del módulo de opiniones, pestaña de producto:
+     - «Posición del bloque de la puntuación media del producto» = «Utilizar el modo widget»
+       (así sale bajo el precio, en pequeño; con otra posición sale donde diga el módulo, con el mismo diseño).
+     - Listado de opiniones en «Pestaña de producto».
+   Novedades:
+     - Bajo el precio: estrellas, nota y número de opiniones en una línea. Al pulsar abre la pestaña de
+       opiniones y baja hasta ella (antes subía al principio de la página).
+     - Pestaña «Opiniones» con el número en una etiqueta, resumen (nota media, reparto por estrellas, botón
+       «Escribir una opinión») y cada opinión en tarjeta: inicial, nombre, fecha, compra verificada,
+       estrellas, título, texto, respuesta de la tienda, votos y aviso de abuso.
+     - Enlaces con #jf-opiniones (o cualquier pestaña) abren esa pestaña al cargar la página.
+   Las plantillas están en /themes/warehousechild/modules/gsnippetsreviews/: el módulo no se toca.
+
+ACTUALIZAR A LA 1.3.1
+   Sustituye la carpeta /themes/warehousechild por la nueva y vacía la caché. Va con Josra Ficha de producto
+   1.4.0: «Ver descripción completa» y las estrellas bajo el precio ya no cambian el precio ni la combinación,
+   y las combinaciones de Warehouse (sin tarjetas) salen en cajas separadas con el título marcado.
+
+ACTUALIZAR A LA 1.3.2
+   Sustituye la carpeta /themes/warehousechild por la nueva y vacía la caché. «Ver descripción completa» abre
+   la pestaña Descripción de Warehouse cuando la parte de abajo es la suya.
