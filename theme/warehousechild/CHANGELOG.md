@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.3 — 2026-11-30
+- Quitada la carpeta de correos, que se había colado con los de una tienda concreta. El tema hijo ya no trae correos: cada tienda usa los suyos de Warehouse.
+
 ## 1.3.2 — 2026-11-30
 - «Ver descripción completa» también abre y baja a la pestaña Descripción de Warehouse cuando la parte de abajo es la suya.
 

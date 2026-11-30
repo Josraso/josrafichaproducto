@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1 — 2026-11-30
+- Trae el tema hijo 1.3.3, sin la carpeta de correos.
+
 ## 1.5.0 — 2026-11-30
 - Se actualiza desde la propia tienda: aviso de versión nueva y botón «Actualizar ahora» en la configuración (y en Módulos > Actualizaciones en PrestaShop 8.1 o superior).
 - El tema hijo warehousechild viene dentro del módulo: botón «Instalar tema hijo», enlace para descargarlo en .zip y, cuando se actualiza el módulo, el tema hijo de la tienda se pone al día solo. Nunca se activa solo ni se borra nada de la tienda (los correos propios de cada tienda se quedan como estén).

@@ -94,3 +94,9 @@ ACTUALIZAR A LA 1.3.1
 ACTUALIZAR A LA 1.3.2
    Sustituye la carpeta /themes/warehousechild por la nueva y vacía la caché. «Ver descripción completa» abre
    la pestaña Descripción de Warehouse cuando la parte de abajo es la suya.
+
+ACTUALIZAR A LA 1.3.3 (y siguientes)
+   El tema hijo va dentro del módulo Josra Ficha de producto (1.5.1 o superior): al abrir su configuración se
+   pone al día solo. Si lo subes a mano, sube los archivos ENCIMA de /themes/warehousechild, sin borrar la
+   carpeta: el tema hijo ya no trae correos, y si la tienda tiene correos propios en el hijo se perderían.
+   Sin correos en el hijo, PrestaShop usa los de Warehouse (/themes/warehouse/mails).
