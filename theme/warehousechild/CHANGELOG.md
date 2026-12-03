@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.5 — 2026-12-03
+- La referencia bajo el título vuelve a cambiar al elegir otra combinación (antes se quedaba la del producto o la de la combinación inicial). Si la combinación no tiene referencia, no sale.
+
 ## 1.3.4 — 2026-11-30
 - En tiendas sin el módulo de opiniones (Shop product reviews / gsnippetsreviews) ya no sale el aviso «Module gsnippetsreviews cannot be used as a widget» en la ficha.
 

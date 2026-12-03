@@ -30,9 +30,10 @@
             <h1 class="h1 page-title"><span>{block name='page_title'}{$product.name}{/block}</span></h1>
         {/block}
 
-        {if isset($product.reference_to_display) && $product.reference_to_display neq ''}
-            <div class="jf-meta"><span>{l s='Reference' d='Shop.Theme.Catalog'} {$product.reference_to_display}</span></div>
-        {/if}
+        {* la referencia cambia con la combinación elegida (assets/js/ficha.js); el bloque está siempre, oculto si no hay *}
+        {assign var='jfRef' value=''}
+        {if isset($product.reference_to_display)}{assign var='jfRef' value=$product.reference_to_display}{/if}
+        <div class="jf-meta" data-jf-ref{if $jfRef == ''} hidden{/if}><span>{l s='Reference' d='Shop.Theme.Catalog'} <span class="jf-meta__ref" data-jf-ref-value>{$jfRef}</span></span></div>
 
         {block name='hook_display_product_rating'}
             {hook h='displayProductRating' product=$product}

@@ -62,4 +62,71 @@
   }
   window.addEventListener('load', openFromHash);
   window.addEventListener('hashchange', openFromHash);
+
+  /*
+   * Referencia bajo el título: PrestaShop solo vuelve a pintar el precio, las variantes y los detalles al cambiar
+   * de combinación, no la cabecera. Se lee la referencia nueva de lo que PrestaShop acaba de pintar
+   * (detalles del producto o bloque del precio) y se pone bajo el título.
+   */
+  function refIn(root) {
+    if (!root || !root.querySelector) { return null; }
+    var sku = root.querySelector('.product-reference [itemprop="sku"]');
+    if (sku) { return sku.textContent.trim(); }
+    var box = root.querySelector('.product-reference');
+    if (!box) { return null; }
+    var spans = box.querySelectorAll('span');
+    if (spans.length) { return spans[spans.length - 1].textContent.trim(); }
+    var c = box.cloneNode(true);
+    Array.prototype.forEach.call(c.querySelectorAll('label, .label'), function (l) { l.parentNode.removeChild(l); });
+    return c.textContent.trim();
+  }
+  function refFromHtml(html) {
+    if (typeof html !== 'string' || html.indexOf('product-reference') === -1) { return null; }
+    var d = document.createElement('div');
+    d.innerHTML = html;
+    return refIn(d);
+  }
+  function refFromJson(html) {
+    if (typeof html !== 'string' || html.indexOf('data-product') === -1) { return null; }
+    var d = document.createElement('div');
+    d.innerHTML = html;
+    var el = d.querySelector('[data-product]');
+    if (!el) { return null; }
+    try {
+      var p = JSON.parse(el.getAttribute('data-product'));
+      if (p && typeof p.reference_to_display === 'string') { return p.reference_to_display.trim(); }
+    } catch (err) { /* sin datos: se deja la que haya */ }
+    return null;
+  }
+  function setRef(ref) {
+    if (ref === null) { return; }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-jf-ref]'), function (box) {
+      var v = box.querySelector('[data-jf-ref-value]');
+      if (v) { v.textContent = ref; }
+      if (ref === '') { box.setAttribute('hidden', ''); } else { box.removeAttribute('hidden'); }
+    });
+  }
+  function onUpdated(ev) {
+    var ref = null;
+    if (ev) { ref = refFromHtml(ev.product_details); if (ref === null) { ref = refFromHtml(ev.product_prices); } if (ref === null) { ref = refFromJson(ev.product_details); } }
+    if (ref !== null) { setRef(ref); return; }
+    /* sin la referencia en la respuesta: se lee de la página ya repintada */
+    setTimeout(function () {
+      var r = refIn(document.querySelector('#product-details, .js-product-details'));
+      if (r === null) { r = refIn(document.querySelector('.product-prices, .jf-price')); }
+      if (r === null) {
+        var dp = document.querySelector('#product-details[data-product], .js-product-details[data-product]');
+        if (dp) { r = refFromJson(dp.outerHTML); }
+      }
+      setRef(r);
+    }, 0);
+  }
+  function bind() {
+    if (window.prestashop && typeof window.prestashop.on === 'function') {
+      window.prestashop.on('updatedProduct', onUpdated);
+      return true;
+    }
+    return false;
+  }
+  if (!bind()) { document.addEventListener('DOMContentLoaded', bind); }
 })();

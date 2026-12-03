@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.3 — 2026-12-03
+- La referencia bajo el título de la ficha vuelve a cambiar al elegir otra combinación. Trae el tema hijo 1.3.5, que se pone al día solo al abrir la configuración del módulo.
+
 ## 1.5.2 — 2026-11-30
 - En tiendas sin el módulo de opiniones (gsnippetsreviews) ya no sale el aviso «cannot be used as a widget» en la ficha. Trae el tema hijo 1.3.4, que se pone al día solo al abrir la configuración.
 
